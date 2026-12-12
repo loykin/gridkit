@@ -60,6 +60,7 @@ export function useGridKeyboardNavigation<T extends object>({
     const el = container.querySelector<HTMLElement>(selector)
     if (!el) return false
     el.focus({ preventScroll: true })
+    scrollCellIntoViewInline(el)
     return true
   }, [containerRef])
 
@@ -151,4 +152,26 @@ export function useGridKeyboardNavigation<T extends object>({
     handleCellKeyDown: enabled ? handleCellKeyDown : undefined,
     handleCellFocus: enabled ? handleCellFocus : undefined,
   }
+}
+
+/**
+ * Horizontal counterpart of the virtualizer's vertical scrollToIndex. Focus uses preventScroll so the
+ * page itself never jumps; the body scroller is scrolled here instead. Its scroll-padding equals the
+ * sticky pinned widths, so a centre cell is never left underneath a pinned column.
+ */
+function scrollCellIntoViewInline(cell: HTMLElement) {
+  if (cell.closest('[data-segment][data-sticky]')) return
+  const scroller = cell.closest<HTMLElement>('.gridkit-body-scroll')
+  if (!scroller) return
+  const style = getComputedStyle(scroller)
+  const padLeft = parseFloat(style.scrollPaddingLeft) || 0
+  const padRight = parseFloat(style.scrollPaddingRight) || 0
+  const view = scroller.getBoundingClientRect()
+  const box = cell.getBoundingClientRect()
+  const visibleLeft = view.left + scroller.clientLeft + padLeft
+  const visibleRight = view.left + scroller.clientLeft + scroller.clientWidth - padRight
+  let delta = 0
+  if (box.left < visibleLeft || box.width > visibleRight - visibleLeft) delta = box.left - visibleLeft
+  else if (box.right > visibleRight) delta = box.right - visibleRight
+  if (delta !== 0) scroller.scrollLeft += delta
 }

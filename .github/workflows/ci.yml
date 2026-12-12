@@ -41,26 +41,10 @@ jobs:
         run: pnpm test
 
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium webkit
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: E2E tests
         run: pnpm test:e2e
-
-      # Pinned-column layout invariants (docs/design/sticky-pinning.md). Runs after test:e2e, not
-      # alongside it: both start a Vite dev server for the playground.
-      - name: Pin matrix (Chromium)
-        run: pnpm test:pin-matrix --browser chromium --concurrency 4 --check 1
-
-      - name: Pin matrix (WebKit)
-        run: pnpm test:pin-matrix --browser webkit --concurrency 4 --check 1
-
-      - name: Upload pin matrix reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: pin-matrix
-          path: test-results/pin-matrix.*.json
-          if-no-files-found: ignore
 
       - name: Build
         run: pnpm build
@@ -87,6 +71,48 @@ jobs:
           name: dist
           path: dist/
           if-no-files-found: error
+
+  # Pinned-column layout invariants (docs/design/sticky-pinning.md), in parallel with build:
+  # each browser's matrix is split into interleaved shards, one job each.
+  pin-matrix:
+    name: Pin matrix (${{ matrix.browser }} ${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Pin matrix
+        run: pnpm test:pin-matrix --browser ${{ matrix.browser }} --shard ${{ matrix.shard }}/2 --concurrency 4 --check 1
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pin-matrix-${{ matrix.browser }}-${{ matrix.shard }}
+          path: test-results/pin-matrix.*.json
+          if-no-files-found: ignore
 
   publish-trivy-badge:
     name: Publish Trivy Badge
@@ -139,7 +165,7 @@ jobs:
   deploy-playground:
     name: Deploy Playground
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, pin-matrix]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     permissions:
       contents: write

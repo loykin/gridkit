@@ -16,6 +16,8 @@ so this note is for applications that style or query the grid's internal element
 - The empty message, group rows and detail rows render once and stay in the visible area while
   scrolling horizontally. The empty message is centred in the visible body.
 - With every column pinned in a fixed-height grid, rows now render (they rendered nothing before).
+- Moving keyboard focus with the arrow keys scrolls horizontally so the focused cell is visible and
+  not hidden under a pinned column (before, focus could move off-screen).
 - If the pinned columns do not fit the viewport (they must leave `min(centre width, 64px)` of the
   centre visible), they temporarily stop sticking and scroll like other columns, so every column stays
   reachable. Pinning state is not changed and sticking resumes when the grid is wide enough. The

@@ -134,7 +134,7 @@ runner and harness):
 | I7 empty centred / group full-width / detail full-width (+ scrolled) | 10 / 8 / 2 + 4 | 0 |
 | I10 hover covers row / pinned resize keeps alignment | 3 / 3 | 0 |
 | I2 header–body edges, I3/I4 scroll motion, I5 opaque cover, I8 scroll range, I10 drag | 0 | 0 |
-| I10 keyboard focus scrolled into view *(pre-existing)* | 4 | 4 |
+| I10 keyboard focus scrolled into view *(pre-existing, fixed separately)* | 4 | 0 |
 | I11 `wrap: false` stays on one line *(pre-existing)* | 478 | 514 |
 
 These are Chromium and WebKit numbers on macOS; the two engines give identical verdicts. Firefox on
@@ -146,9 +146,9 @@ Linux follows the same pattern (e.g. I1 326 → 0, I9 402 → 0, I0 36 → 0).
 - I0 skips grouping, which starts collapsed.
 
 **CI gate.** `pnpm test:pin-matrix --check 1` exits 1 if a gated invariant fails, a case errors, or the
-matrix is incomplete. I10 keyboard and I11 are reported but not gated (pre-existing, and their counts
-depend on fonts). The gate passes on the sticky code and fails on the split code. CI runs it for
-Chromium and WebKit after `test:e2e`; the two cannot run in parallel because both start a Vite server.
+matrix is incomplete. I11 is reported but not gated (pre-existing, and its count depends on fonts).
+The gate passes on the sticky code and fails on the split code. CI runs it as a separate job per
+browser and `--shard i/n` (two shards each, in parallel with the build job).
 
 **Firefox.** Playwright's Firefox 1.65.2 cannot create a profile on macOS 27
 (`Could not find profile folder.`). Run it from the official image instead:
@@ -185,9 +185,7 @@ inflate React element creation and add prop-diff logging.
   The cost follows the number of sticky elements. One per side per row is the minimum for a row-based
   DOM.
 
-## 8. Known gaps (pre-existing, tracked separately)
+## 8. Known gap (pre-existing, tracked separately)
 
 - **I11:** `meta.wrap: false` does not truncate. The fix is `white-space: nowrap; text-overflow:
   ellipsis` on cell content. It changes the visible default, so it needs its own release note.
-- **I10 keyboard:** focus does not scroll horizontally. The scroller already gets `scroll-padding` for
-  the pinned widths; it still needs `scrollIntoView({ inline: 'nearest' })` on focus.

@@ -7,11 +7,14 @@
 //
 //   node e2e/pin-matrix.mjs [--out test-results/pin-matrix.<browser>.json] [--only core|features|interactions]
 //                           [--browser chromium|webkit|firefox] [--concurrency 4] [--check 1]
-//                           [--connect ws://127.0.0.1:3000/]
+//                           [--connect ws://127.0.0.1:3000/] [--shard 1/4]
 //
 // --connect drives a remote browser (e.g. `playwright run-server` in the official Docker image, for
 // hosts where a browser build cannot launch). The remote browser reaches this machine's dev server
 // through Playwright's exposeNetwork, so nothing is exposed beyond loopback.
+//
+// --shard i/n runs every n-th case starting at i (cases interleave, so shards take similar time); CI
+// runs the shards as parallel jobs. With --check, a shard must run exactly its share of the matrix.
 //
 // --check 1 is the acceptance gate (CI): exit 1 if any gated invariant fails in any case, if a case
 // errors, or if the matrix is incomplete. REPORT_ONLY invariants are pre-existing problems tracked
@@ -30,13 +33,15 @@ for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i].replac
 
 const ONLY = args.get('only')
 const BROWSER = args.get('browser') ?? 'chromium'
-const OUT = args.get('out') ?? `test-results/pin-matrix.${BROWSER}.json`
+const [SHARD_INDEX, SHARD_COUNT] = (args.get('shard') ?? '1/1').split('/').map(Number)
+if (!(SHARD_COUNT >= 1 && SHARD_INDEX >= 1 && SHARD_INDEX <= SHARD_COUNT)) throw new Error(`invalid --shard ${args.get('shard')}`)
+const OUT = args.get('out') ?? `test-results/pin-matrix.${BROWSER}${SHARD_COUNT > 1 ? `.${SHARD_INDEX}of${SHARD_COUNT}` : ''}.json`
 const CONCURRENCY = Number(args.get('concurrency') ?? 4)
 const FILTER = args.get('filter')
 const EXECUTABLE = args.get('executable')
 const CHECK = args.get('check') === '1'
 const CONNECT = args.get('connect')
-const REPORT_ONLY = new Set(['I11-nowrap-single-line', 'I10-keyboard-focus-visible'])
+const REPORT_ONLY = new Set(['I11-nowrap-single-line'])
 const EXPECTED_CASES = 560
 const PORT = 5179
 const BASE_URL = `http://127.0.0.1:${PORT}`
@@ -505,7 +510,9 @@ async function main() {
     const browser = CONNECT
       ? await browserType.connect(CONNECT, { exposeNetwork: '<loopback>' })
       : await browserType.launch(EXECUTABLE ? { executablePath: EXECUTABLE } : {})
-    const cases = buildCases().filter((c) => !FILTER || caseId(c).includes(FILTER))
+    const cases = buildCases()
+      .filter((c) => !FILTER || caseId(c).includes(FILTER))
+      .filter((_, i) => i % SHARD_COUNT === SHARD_INDEX - 1)
     const report = []
     let next = 0
     const worker = async () => {
@@ -537,12 +544,13 @@ async function main() {
       else t.fail++
       tally.set(inv, t)
     }
-    console.log(`\n${report.length} cases on ${BROWSER} → ${OUT}`)
+    console.log(`\n${report.length} cases on ${BROWSER}${SHARD_COUNT > 1 ? ` (shard ${SHARD_INDEX}/${SHARD_COUNT})` : ''} → ${OUT}`)
     for (const [inv, t] of [...tally.entries()].sort()) console.log(`${inv.padEnd(32)} pass ${String(t.pass).padStart(4)}  fail ${String(t.fail).padStart(4)}${REPORT_ONLY.has(inv) ? '  (report only)' : ''}`)
 
     if (CHECK) {
       const problems = []
-      if (!FILTER && !ONLY && report.length !== EXPECTED_CASES) problems.push(`expected ${EXPECTED_CASES} cases, ran ${report.length}`)
+      const expected = Math.floor((EXPECTED_CASES - SHARD_INDEX) / SHARD_COUNT) + 1
+      if (!FILTER && !ONLY && report.length !== expected) problems.push(`expected ${expected} cases, ran ${report.length}`)
       for (const r of report) for (const [inv, v] of Object.entries(r.results)) {
         if (!v.ok && !REPORT_ONLY.has(inv)) problems.push(`${r.id} ${inv}: ${v.msg ?? ''}`.slice(0, 300))
       }
