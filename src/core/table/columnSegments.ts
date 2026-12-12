@@ -6,7 +6,7 @@ import { toPhysicalPinRegion } from './tableUtils'
 /**
  * A row of the table is laid out as [start][center][end]. Start/end segments are sticky inside the
  * horizontal scroller, so pinned columns stay put while the centre scrolls beneath them
- * (docs/design/sticky-pinning.md §4.2, §4.4).
+ * (docs/architecture.md, docs/playbooks/styling.md).
  */
 export type ColumnSegment = 'start' | 'center' | 'end'
 

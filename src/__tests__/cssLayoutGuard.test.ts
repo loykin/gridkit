@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 /**
- * TS owns grid geometry and stacking; CSS owns paint (docs/design/sticky-pinning.md §4.6).
+ * TS owns grid geometry and stacking; CSS owns paint (docs/playbooks/styling.md).
  *
  * Fails when src/styles/index.css declares, outside ALLOWLIST:
  *   - z-index or !important anywhere;

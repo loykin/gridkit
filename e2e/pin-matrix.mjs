@@ -252,7 +252,7 @@ function checkHeaderBody(s) {
   return null
 }
 
-// Fit policy (docs/design/sticky-pinning.md §4.5): pinned columns stay put only while they fit the
+// Fit policy (docs/decisions/0002-single-dom-rows-with-sticky-pinning.md): pinned columns stay put only while they fit the
 // viewport with at least min(centre width, 64px) of centre left visible; otherwise every column scrolls.
 const MIN_CENTER_VIEWPORT = 64
 function pinnedColumnsFit(s) {

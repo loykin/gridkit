@@ -1,4 +1,6 @@
-# Build Your Own View
+# Custom views
+
+> Read this when: none of the built-in views fits and you need your own layout (board, timeline, tree) on GridKit's data layer.
 
 GridKit separates the data pipeline from the rendered view. Use the public View SDK when the built-in table, card, list, chat, or agent-chat views get you 90% of the way there but the final layout needs to be yours.
 

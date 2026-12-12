@@ -9,3 +9,4 @@ playground/.vite/
 test-npm/node_modules/
 *.tgz
 test-results/
+.working/

@@ -1,7 +1,7 @@
 /**
  * Single source of truth for z-index used by grid layout.
  *
- * TS owns geometry and stacking; CSS owns paint (docs/design/sticky-pinning.md §4.6).
+ * TS owns geometry and stacking; CSS owns paint (docs/playbooks/styling.md).
  * New layers go here, never into src/styles/index.css — cssLayoutGuard.test.ts enforces it.
  *
  * The one layer still declared in CSS is .gridkit-cell:focus-visible (z-index 1): :focus-visible has no

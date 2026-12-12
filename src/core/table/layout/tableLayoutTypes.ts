@@ -5,7 +5,7 @@ import type { ColumnSegment, ColumnSegments } from '@/core/table/columnSegments'
 
 /**
  * One horizontal scroller holds header and body rows laid out as [start][center][end]
- * (docs/design/sticky-pinning.md §4).
+ * (docs/decisions/0002-single-dom-rows-with-sticky-pinning.md).
  */
 export interface TableLayoutModel<T extends object> {
   /** Visible leaf columns in render order: start, center, end. */

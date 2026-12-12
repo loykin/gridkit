@@ -1,4 +1,4 @@
-// Scroll frame-time benchmark for pinned columns (docs/design/sticky-pinning.md §7).
+// Scroll frame-time benchmark for pinned columns (docs/playbooks/testing.md).
 //
 // Starts the playground, opens the pin-matrix harness with many rows and scrolls the body
 // scroller one step per animation frame, recording the interval between frames. Run it from two

@@ -59,7 +59,7 @@ export function TableHeader<T extends object>({
   if (!showHeader) return null
 
   // One header row over all columns, ordered [start][center][end]; pinned segments are sticky inside
-  // the header scroller, whose scrollLeft mirrors the body (docs/design/sticky-pinning.md §4.4).
+  // the header scroller, whose scrollLeft mirrors the body (docs/architecture.md).
   const showFilterRow = enableColumnFilters && filterDisplay !== 'icon' && !enableColumnMenu
 
   return (

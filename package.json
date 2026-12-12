@@ -1,7 +1,7 @@
 {
   "name": "@loykin/gridkit",
   "version": "0.0.0-dev",
-  "description": "A feature-rich React DataGrid component with virtualization, sorting, filtering, and pagination.",
+  "description": "React data view toolkit on TanStack Table: table, list, card and chat views sharing one data layer, with virtualization, sorting, filtering and pagination.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -28,7 +28,10 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "docs/guides",
+    "docs/reference",
+    "docs/migration"
   ],
   "scripts": {
     "build": "tsc --noEmit && eslint src --ext .ts,.tsx && tsup && node scripts/build-css.mjs && echo 'declare const styles: string; export default styles;' > dist/styles.d.ts",

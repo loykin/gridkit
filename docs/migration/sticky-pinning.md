@@ -1,9 +1,12 @@
 # Migration — sticky pinned columns
 
+> Read this when: upgrading past the sticky-pinning release and your app styles or queries the grid's
+> internal elements, or relied on cells wrapping without `meta.wrap`.
+
 Pinned columns used to be rendered as three separate regions (left / center / right), each with its own
 copy of every row. They are now one row per data row, with pinned columns held in place by
-`position: sticky` inside a single horizontal scroller. Design and measurements:
-[design/sticky-pinning.md](design/sticky-pinning.md).
+`position: sticky` inside a single horizontal scroller. Why:
+[decision 0002](https://github.com/loykin/gridkit/blob/master/docs/decisions/0002-single-dom-rows-with-sticky-pinning.md).
 
 **No prop or callback changes.** `enableColumnPinning`, `initialPinning`, `meta.pin`,
 `onColumnPinningChange` and the column-pinning state behave as before. Only the rendered DOM changed,

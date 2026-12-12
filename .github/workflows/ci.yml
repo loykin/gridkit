@@ -72,7 +72,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # Pinned-column layout invariants (docs/design/sticky-pinning.md), in parallel with build:
+  # Pinned-column layout invariants (docs/playbooks/testing.md), in parallel with build:
   # each browser's matrix is split into interleaved shards, one job each.
   pin-matrix:
     name: Pin matrix (${{ matrix.browser }} ${{ matrix.shard }}/2)
