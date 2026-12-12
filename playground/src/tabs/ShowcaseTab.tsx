@@ -155,6 +155,15 @@ function ProductCatalogDemo() {
 
 function AdminUsersDemo() {
   const rows = ALL_DATA.slice(0, 80)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const toggle = (ids: string[], checked: boolean) => setSelectedIds((prev) => {
+    const next = new Set(prev)
+    for (const id of ids) {
+      if (checked) next.add(id)
+      else next.delete(id)
+    }
+    return next
+  })
   return (
     <DataGrid
       data={rows}
@@ -165,9 +174,9 @@ function AdminUsersDemo() {
       tableHeight={360}
       checkboxConfig={{
         getRowId: (row) => String(row.id),
-        selectedIds: new Set(),
-        onSelectAll: () => undefined,
-        onSelectOne: () => undefined,
+        selectedIds,
+        onSelectAll: (all, checked) => toggle(all.map((r) => String(r.original.id)), checked),
+        onSelectOne: (id, checked) => toggle([id], checked),
       }}
       headerRight={(table) => <GlobalSearch table={table} placeholder="Search users..." />}
       footer={(table) => <DataGridPaginationBar table={table} pageSizes={[12, 24, 48]} />}
