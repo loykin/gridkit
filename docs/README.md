@@ -2,25 +2,25 @@
 
 Each kind of document has one home. Put new text in the folder whose question it answers.
 
-| Folder | Reader | Answers | Changes when |
+| Where | Reader | Answers | Changes when |
 |---|---|---|---|
-| [`guides/`](guides/) | Users of the package | How do I build X with GridKit? | A user-visible behaviour or option changes (same change as the code) |
-| [`reference/`](reference/) | Users of the package | What exactly does this prop accept? | A prop changes (same change as the code) |
+| [`README.md`](../README.md) | Users of the package | How do I use GridKit? What does each prop accept? | A user-visible behaviour, option or prop changes (same change as the code) |
 | [`migration/`](migration/) | Users upgrading | What do I change when upgrading? | A release changes behaviour or the DOM contract |
 | [`architecture.md`](architecture.md) | Contributors | Where does a change belong? Which layer owns what? | The structure or an owner changes |
 | [`playbooks/`](playbooks/) | Contributors | Which rules must my change follow, and which check enforces them? | A rule is added, changed or removed |
 | [`decisions/`](decisions/) | Contributors | What was decided, why, and what was given up? | Never edited after acceptance; superseded by a new record |
 | [`design/`](design/) | Contributors | What change is proposed, and why? | A cross-layer change is designed; deleted once implemented |
 
-`guides/`, `reference/` and `migration/` ship in the npm package (`files` in `package.json`), so a reader
-of `node_modules/@loykin/gridkit/docs/` sees the docs of the installed version. Contributor docs do not
-ship.
+The user manual is `README.md`: users read it on GitHub and npm, so it is the one home for usage and the
+props reference. It ships in the npm package with `docs/migration/`, so an assistant working in a
+consumer app can read the docs of the installed version from `node_modules/@loykin/gridkit/`.
+Contributor docs do not ship.
 
 ## Rules
 
 1. **One home per fact.** If two documents would state the same thing, keep it in one and link to it.
    When they disagree, fix the document that is not the home.
-2. **Every guide, playbook, migration note and proposal starts with `> Read this when:`** so a reader
+2. **Every playbook, migration note and proposal starts with `> Read this when:`** so a reader
    (person or AI assistant) can decide whether to open it. Playbooks also name their parent with
    `> Parent:`.
 3. **Playbooks are rules:** "do / don't, because", with the code location that carries the rule and the

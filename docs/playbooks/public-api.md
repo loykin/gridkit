@@ -15,7 +15,7 @@
 - **Do** put new user-visible text in `src/core/LabelsContext.tsx` as a label, so apps can translate it.
 - **Do** keep the View SDK contract (`useGridKitView`, `GridKitShell`, `useGridKitRovingFocus`) stable;
   `useDataGridBase` and internal view prop types are not public.
-- **Do** update the matching guide in `docs/guides/` or `docs/reference/props.md` in the same change.
+- **Do** update the matching section of `README.md` (the user manual and props reference) in the same change.
   A change visible to users who style or query the DOM gets a note in `docs/migration/`.
 
 Check: `pnpm build && pnpm test:consumer` installs the packed package into a fresh app and type-checks

@@ -16,7 +16,7 @@ layout and where new text belongs.
 | Add tests, call a change done, or debug CI | [docs/playbooks/testing.md](docs/playbooks/testing.md) |
 | Reverse or work around a past choice (e.g. split pinned regions, rename exports) | [docs/decisions/](docs/decisions/) |
 | Design a change that crosses layers or changes the DOM contract | [docs/design/README.md](docs/design/README.md) |
-| Change user-visible behaviour | the matching guide in [docs/guides/](docs/guides/) and [docs/reference/props.md](docs/reference/props.md), same commit |
+| Change user-visible behaviour | the matching section of [README.md](README.md) (the user manual), same commit |
 
 Working notes (plans, reports, scratch) go in `.working/` (gitignored), never in `docs/` or the repo
 root.

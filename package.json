@@ -29,8 +29,6 @@
   },
   "files": [
     "dist",
-    "docs/guides",
-    "docs/reference",
     "docs/migration"
   ],
   "scripts": {

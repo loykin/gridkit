@@ -28,7 +28,7 @@ Every view component follows the same shape:
 ```
 
 `useGridKitView` (`src/core/view-sdk/`) is the public face of `useDataGridBase` for custom views; see
-[guides/custom-views.md](guides/custom-views.md). `useDataGridBase` itself is internal.
+[README: Custom views](../README.md#custom-views). `useDataGridBase` itself is internal.
 
 ## Entry points
 
