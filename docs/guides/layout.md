@@ -18,7 +18,7 @@ const columns = useMemo<DataGridColumnDef<User>[]>(
 const data = useMemo(() => rowsFromQuery ?? [], [rowsFromQuery])
 ```
 
-For large table views, set a fixed `tableHeight` so virtualization can keep DOM work bounded to the visible rows plus overscan. `DataGridList` and `DataGridCard` support opt-in virtualization with `enableVirtualization` — a fixed `containerHeight`, `tableHeight`, `fillContainer`, or `fillParent` is required to bound the scroll container. `DataGridChat` is currently non-virtualized because prepend anchoring and bottom stickiness need stricter scroll handling.
+For large table views, set a fixed `tableHeight` so virtualization can keep DOM work bounded to the visible rows plus overscan. `DataGridList` and `DataGridCard` virtualize with `enableVirtualization`, which needs a bounded scroll container: a fixed `containerHeight` or `tableHeight`, `fillContainer`, or `fillParent`. `DataGridChat` is not virtualized, because loading older items at the top and sticking to the bottom need stricter scroll handling.
 
 Use `fillContainer` when a grid should fit inside an existing app panel without forcing short data to stretch. Use `fillParent` when the grid should always fill a parent-owned height. Both props work across all view variants (`DataGrid`, `DataGridCard`, `DataGridList`, `DataGridChat`).
 
@@ -27,7 +27,7 @@ Use `fillContainer` when a grid should fit inside an existing app panel without 
 - `DataGridCard` virtualization is opt-in (`enableVirtualization`). For large collections without a fixed height, add app-level paging or infinite loading instead.
 - Inline editing is basic cell editing: double-click enters `meta.editCell`, and the editor must call `onCommit` or `onCancel`. Validation, row edit mode, async save states, and undo/redo are not built in.
 - Accessibility is partial. Table roles, `aria-sort`, popover semantics and arrow-key cell navigation are present; screen-reader workflows are not tested.
-- Performance guidance is threshold-based rather than benchmark-based. Table virtualization turns on for fixed-height tables at 100+ rows; real app performance still depends on cell render cost, filter/sort cost, and data stability.
+- Table rows are virtualized whenever the height is bounded (`tableHeight`, `fillContainer` or `fillParent`). Actual performance depends on cell render cost, filter and sort cost, and whether `data` and `columns` keep stable references.
 
 ## Fill Container Layout
 

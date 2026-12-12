@@ -1,84 +1,39 @@
 # @loykin/gridkit
 
-GridKit is a React data view library built on TanStack Table.
+React components for tables, lists, cards and chat timelines, built on
+[TanStack Table](https://tanstack.com/table). All of them take the same column definitions and share
+sorting, filtering, search, pagination, server queries and real-time updates.
 
-[npm package](https://www.npmjs.com/package/@loykin/gridkit)
+GridKit renders the markup: header, filter controls, rows, pagination, loading and empty states.
+You style it with `--gridkit-*` CSS variables, `classNames` slots or the MUI and shadcn adapters. To
+write the markup yourself, use TanStack Table directly. There is no spreadsheet-style editing or
+copy/paste; for data entry, a spreadsheet grid such as `react-data-grid` fits better.
 
-TanStack Table gives you the engine. GridKit gives you the rendered UI: tables,
-lists, cards, chat timelines, and agent event streams — all sharing the same
-sorting, filtering, search, pagination, virtualization, backend query state,
-and theming pipeline.
+[npm](https://www.npmjs.com/package/@loykin/gridkit) · [playground](https://loykin.github.io/gridkit/)
 
-It is not headless. It owns the structure for common product data views so you
-do not have to rebuild headers, filter controls, pagination, scroll layout,
-loading states, empty states, and design-system styling for every screen. The
-tradeoff is that you style the rendered structure rather than build it from
-scratch. CSS variables handle most theming; `classNames` slots cover the rest.
+## Components
 
----
+| Component | Renders |
+|---|---|
+| `DataGrid` | Table (`role="table"`); rows are virtualized when the height is bounded (`tableHeight`, `fillContainer` or `fillParent`) |
+| `DataGridInfinity` | Table that loads the next page on scroll |
+| `DataGridDrag` | Table with drag-to-reorder rows (dnd-kit) |
+| `DataGridList` | Your item renderer in a list |
+| `DataGridCard` | Responsive card grid |
+| `DataGridChat` | Message timeline that loads older items at the top and sticks to the bottom |
+| `DataGridAgentChat` | Agent event stream: messages, tool calls, results, artifacts, status |
+| `GridKitAutoTable` | A table from `GridKitTablePayload` JSON, e.g. model output |
+| `GridKitTable` | A table from a query definition and your `executor` function |
 
-## When to use
+Every view's name starts with `DataGrid`, including the list, card and chat views. For a layout none
+of these covers,
+`useGridKitView` and `GridKitShell` give you the same data layer
+([custom views](docs/guides/custom-views.md)).
 
-- You want TanStack Table's state model **without assembling the rendered UI** from primitives.
-- You have an existing design system and need the grid to **adopt its colors and spacing** — not fight them.
-- You need **more than a table** — list, card grid, or chat timeline with the same filtering and data pipeline.
-- You are building admin tools, dashboards, resource browsers, datasource lists, product catalogs, or other data-heavy product screens.
-- You are building an **LLM or AI agent UI** — GridKit ships a chat timeline view (`DataGridAgentChat`) and a structured-output table renderer (`GridKitAutoTable`) that turns AI-returned JSON directly into a sortable, filterable grid.
-
-If you want full rendering control with zero default markup, use TanStack Table directly. GridKit is the layer above it.
-
-If you need spreadsheet-style editing, copy/paste, and keyboard-heavy data
-entry, a spreadsheet-focused grid such as `react-data-grid` may be a better fit.
-
----
-
----
-
-## View variants
-
-| Component | Output | Shared features |
-|---|---|---|
-| `DataGrid` | `<table>` with header, body, footer | All |
-| `DataGridInfinity` | Same as `DataGrid` with infinite scroll | All |
-| `DataGridDrag` | Same as `DataGrid` with row drag-reorder | All |
-| `DataGridCard` | Responsive card grid | Filtering, sorting, infinite scroll |
-| `DataGridList` | Custom item renderer in a list | Filtering, sorting, search, infinite scroll |
-| `DataGridChat` | Message timeline (top-load, stick-to-bottom) | Filtering, sorting, search |
-| `DataGridAgentChat` | Agent event stream (messages, tool calls, artifacts, status) | Filtering, sorting, search |
-| `GridKitAutoTable` | Renders `GridKitTablePayload` JSON from an LLM directly as a DataGrid | Sorting, all DataGrid props |
-| `GridKitTable` | Query-driven table: takes a `def` (JSON block) + `executor` (backend connector), fetches and renders automatically | Sorting, all DataGrid props |
-
-All variants share the same column definition, DataStore, and filter/sort/search pipeline.
-
----
-
----
-
-## Features
-
-- **Virtualization** — only visible rows are rendered via `@tanstack/react-virtual`
-- **Sorting** — client-side and server-side (manual)
-- **Column Filters** — filter row or icon-mode with `text`, `select`, `multi-select`, `number` types
-- **Global Search** — debounced toolbar search across configurable columns
-- **Pagination** — flexible placement: `footer`, toolbar, or fully external via `onTableReady`
-- **Infinite Scroll** — `DataGridInfinity` with IntersectionObserver-based next-page loading
-- **Row Drag Reorder** — `DataGridDrag` for sortable rows via dnd-kit
-- **Column Resizing** — drag-to-resize with `onChange` or `onEnd` policy
-- **Column Pinning** — pin columns left or right
-- **Column Visibility** — show/hide columns via toolbar dropdown
-- **Row Selection** — checkbox selection with select-all support
-- **Row Actions** — per-row action menu defined at column level
-- **Row Expansion** — tree rows with collapsible sub-rows
-- **DataStore** — map-based external store for high-frequency real-time updates
-- **Server-Side Support** — sorting, filtering, and pagination all controllable externally
-- **CSS Theming** — override `--gridkit-*` variables to match any design system
-- **`classNames` Slots** — apply custom classes to any structural element (container, header, footer, row, cell, empty state, load-more)
-- **Icon Overrides** — replace any built-in icon via the `icons` prop
-- **Escape Hatch** — `tableOptions` passes advanced TanStack Table options safely
-
----
-
----
+Table features: column filters (text, select, multi-select, number, date, date-time, custom), global
+search, sorting, pagination, column resizing, pinning, reordering and visibility, row selection, row
+actions, inline editing, tree rows, grouping, master-detail rows, keyboard navigation, CSV export,
+state persistence and icon overrides.
 
 ## Installation
 
@@ -86,7 +41,7 @@ All variants share the same column definition, DataStore, and filter/sort/search
 npm install @loykin/gridkit
 ```
 
-### Peer Dependencies
+`react`, `react-dom`, `@tanstack/react-table` and `@tanstack/react-virtual` are peer dependencies:
 
 ```bash
 npm install react react-dom @tanstack/react-table @tanstack/react-virtual
@@ -120,24 +75,11 @@ export function UsersGrid() {
 }
 ```
 
----
-
----
-
-## Styles
-
-Import the stylesheet once in your app entry point:
-
-```ts
-import '@loykin/gridkit/styles'
-```
-
----
+Import the stylesheet once, in your app entry point: `import '@loykin/gridkit/styles'`.
 
 ## Documentation
 
-The guides ship inside the npm package (`node_modules/@loykin/gridkit/docs/`), so they always match
-the installed version.
+The guides are also in the npm package, under `node_modules/@loykin/gridkit/docs/`.
 
 | Guide | Covers |
 |---|---|
@@ -153,8 +95,6 @@ the installed version.
 | [Migration](docs/migration/) | Upgrade notes per release |
 
 Contributing: [AGENTS.md](AGENTS.md) and [docs/README.md](docs/README.md).
-
----
 
 ## License
 

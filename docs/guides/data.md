@@ -112,7 +112,7 @@ interface QueryParams {
 
 When query criteria change, backend mode resets pagination to page 0 before querying. With controlled `pagination.pageIndex`, GridKit calls `onPageChange(0, pageSize)` and waits for the caller to pass the updated `pageIndex`.
 
-`queryMode="backend"` automatically sets `manualSorting`, `manualFiltering`, and `manualPagination` to `true` — client-side row processing is disabled entirely. You do not need to set these manually.
+`queryMode="backend"` sets `manualSorting`, `manualFiltering` and `manualPagination` to `true`, so no rows are processed on the client.
 
 ### Facets
 
@@ -235,7 +235,7 @@ export function ServerGrid() {
 
 ## DataStore (Real-Time Updates)
 
-For high-frequency updates (WebSocket, polling) — only changed rows are re-evaluated:
+For frequent updates (WebSocket, polling). Only changed rows are re-evaluated:
 
 ```tsx
 import { useDataStore, DataGrid } from '@loykin/gridkit'
@@ -255,7 +255,7 @@ export function LiveTable() {
 
 ### `refetch()`
 
-Re-runs the last query with the same parameters — useful for polling or triggering a refresh after an external data change:
+Re-runs the last query with the same parameters, for polling or for a refresh after the data changed elsewhere:
 
 ```ts
 // Refresh every 30 seconds

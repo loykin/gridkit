@@ -17,7 +17,7 @@ const columns: DataGridColumnDef<User>[] = [
       flex: 1,              // stretch proportionally to fill remaining width
       minWidth: 100,
       align: 'left',        // 'left' | 'center' | 'right'
-      pin: 'left',          // 'left' | 'right'
+      pin: 'start',         // 'start' | 'end'
       wrap: true,           // allow multi-line cell content (default: one line, ellipsis)
       filterType: 'text',   // 'text' | 'select' | 'multi-select' | 'number' | 'date' | 'date-range' | 'datetime' | 'datetime-range' | 'custom' | false
       filterParams: {
@@ -83,7 +83,7 @@ const columns: DataGridColumnDef<User>[] = [
 
 | Value | Behaviour |
 |---|---|
-| `'padded'` (default) | Ungrouped leaf columns show a blank placeholder cell in the group row. Layout is uniform — all header rows are the same height |
+| `'padded'` (default) | Ungrouped leaf columns show a blank placeholder cell in the group row. Layout is uniform; all header rows are the same height |
 | `'span'` | Ungrouped leaf columns stretch to fill the full header height. No placeholder is rendered |
 
 ```tsx
@@ -100,7 +100,7 @@ Group header resize is intentionally disabled. Group header width is always the 
 
 | Field | Type | Description |
 |---|---|---|
-| `flex` | `number` | Flex ratio — distributes remaining container width proportionally |
+| `flex` | `number` | Flex ratio; distributes remaining container width proportionally |
 | `width` | `number` | Fixed preferred column width in px |
 | `autoSize` | `boolean` | Auto-fit column width to content via canvas text measurement |
 | `minWidth` | `number` | Minimum column width in px |
@@ -109,7 +109,7 @@ Group header resize is intentionally disabled. Group header width is always the 
 | `headerAlign` | `'left' \| 'center' \| 'right'` | Override leaf header label and sort icon alignment; defaults to `align`. Filter, pin, and menu buttons keep their existing positions. |
 | `pin` | `'left' \| 'right'` | Pin column at definition level |
 | `wrap` | `boolean` | Allow multi-line content; row height adjusts automatically |
-| `cellOverflow` | `'visible' \| 'hidden'` | Override cell overflow per column. Default is `clip`. Use `'visible'` for Badge, Avatar, or Chip components with border-radius or box-shadow. Content can escape the cell box but is still clipped by the table's scroll container — use a portal for dropdowns that must escape the table viewport |
+| `cellOverflow` | `'visible' \| 'hidden'` | Override cell overflow per column. Default is `clip`. Use `'visible'` for Badge, Avatar, or Chip components with border-radius or box-shadow. Content can escape the cell box but is still clipped by the table's scroll container; use a portal for dropdowns that must escape the table viewport |
 | `filterType` | `'text' \| 'select' \| 'multi-select' \| 'number' \| 'date' \| 'date-range' \| 'datetime' \| 'datetime-range' \| 'custom' \| false` | Filter input type for this column |
 | `filterParams.width` | `number` | Filter popover width in px for icon-mode filter popovers and row-mode multi-select popups. Does not resize the column menu popover |
 | `filterParams.maxOptionsHeight` | `number` | Multi-select option list max height in px. Defaults to `192` |

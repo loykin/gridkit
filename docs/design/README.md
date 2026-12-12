@@ -3,7 +3,7 @@
 > Read this when: a change crosses layers (data, view, shell, theme), changes the DOM structure or a
 > public contract, or reverses a decision.
 
-A proposal is a change request against the other docs, not a second source of truth. Write it before
+A proposal is a change request against the other docs. Write it before
 the code, in `docs/design/<topic>.md`. When it is implemented, move its lasting content into
 [architecture.md](../architecture.md), the [playbooks](../playbooks/) and a
 [decision record](../decisions/), then delete the proposal in the same change. Measurements and working

@@ -14,7 +14,7 @@ the same data layer.
 
 GridKit renders the structure of common data views and owns it. Users theme it (CSS variables, UI
 adapters, `classNames`/`styles` slots) and replace parts through documented slots, custom cell
-renderers and the View SDK (`useGridKitView`, `GridKitShell`), not by assembling primitives.
+renderers and the View SDK (`useGridKitView`, `GridKitShell`).
 
 ## Alternatives considered
 

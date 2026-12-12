@@ -25,5 +25,5 @@ for other reasons.
 
 ## Consequences
 
-- Docs must say plainly that `DataGrid*` names cover every view, not only tables.
+- Docs must say that the `DataGrid*` names include the list, card and chat views.
 - New exports should still pick one consistent prefix; prefer `GridKit*` for cross-view pieces.

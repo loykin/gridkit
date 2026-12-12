@@ -1,4 +1,4 @@
-# Migration — sticky pinned columns
+# Migration: sticky pinned columns
 
 > Read this when: upgrading past the sticky-pinning release and your app styles or queries the grid's
 > internal elements, or relied on cells wrapping without `meta.wrap`.

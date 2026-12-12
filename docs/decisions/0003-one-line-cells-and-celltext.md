@@ -20,7 +20,7 @@ its own block box.
 
 ## Alternatives considered
 
-- **CSS only:** no ellipsis, just clipping; does not meet the documented behaviour.
+- **CSS only:** clips without an ellipsis, so it does not meet the documented behaviour.
 - **Wrap every cell's content:** changes the DOM of custom renderers, breaking `width: 100%` children
   and vertical alignment in user cells.
 - **Make the cell a block box (AG Grid's approach):** loses flex alignment (`meta.align`, vertical

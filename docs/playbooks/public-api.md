@@ -10,9 +10,9 @@
   ([decisions/0004](../decisions/0004-keep-public-names.md)).
 - **Do** add a new `meta` option to the `ColumnMeta` augmentation of the feature that implements it
   (`src/core/engine/tanstack/*Feature.ts`), with a doc comment stating the default.
-- **Do** add a new icon slot to `DataGridIcons` in `src/types.ts` **and** to `defaultIcons` in
+- **Do** add a new icon slot to `DataGridIcons` in `src/types.ts` and to `defaultIcons` in
   `src/core/IconsContext.tsx`.
-- **Do** add new user-visible text as a label in `src/core/LabelsContext.tsx`, not as a literal.
+- **Do** put new user-visible text in `src/core/LabelsContext.tsx` as a label, so apps can translate it.
 - **Do** keep the View SDK contract (`useGridKitView`, `GridKitShell`, `useGridKitRovingFocus`) stable;
   `useDataGridBase` and internal view prop types are not public.
 - **Do** update the matching guide in `docs/guides/` or `docs/reference/props.md` in the same change.

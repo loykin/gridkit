@@ -21,9 +21,9 @@
 | `showHeader` | `boolean` | `true` | Show/hide the header row |
 | `fillContainer` | `boolean` | `false` | Fit inside an explicit parent height while keeping short content natural and scrolling only the body on overflow. Works across all view variants |
 | `fillParent` | `boolean` | `false` | Fill a parent-owned height. The parent must supply a real height via a fixed size or a flex chain with `min-height: 0`. Works across all view variants |
-| `tableHeight` | `string \| number \| 'auto'` | `'auto'` | Fixed height — enables internal scroll and virtualization |
-| `maxTableHeight` | `string \| number` | — | Cap height — grows with content up to this limit, then scrolls |
-| `minTableHeight` | `string \| number` | — | Floor height — content shorter than this keeps minimum space |
+| `tableHeight` | `string \| number \| 'auto'` | `'auto'` | Fixed height; enables internal scroll and virtualization |
+| `maxTableHeight` | `string \| number` | — | Cap height; grows with content up to this limit, then scrolls |
+| `minTableHeight` | `string \| number` | — | Floor height; content shorter than this keeps minimum space |
 | `rowHeight` | `number` | `33` | Row height in px (also sets virtualizer estimate) |
 | `estimateRowHeight` | `number` | — | Override virtualizer estimate independently of `rowHeight` |
 | `overscan` | `number` | `10` | Rows to render outside the visible area |
@@ -32,7 +32,7 @@
 | `onRowClick` | `(row: T) => void` | — | Row click handler |
 | `rowCursor` | `boolean` | `false` | Show pointer cursor on rows |
 | `classNames` | `DataGridClassNames` | — | Slot-based class injection (`root`, `frame`, `header`, `body`, `footer`, `row`, `cell`, …) |
-| `styles` | `DataGridStyles` | — | Slot-based inline styles — same keys as `classNames`. Use for CSS variable injection or structural overrides |
+| `styles` | `DataGridStyles` | — | Slot-based inline styles; same keys as `classNames`. Use for CSS variable injection or structural overrides |
 | `icons` | `DataGridIcons` | — | Override any built-in icon slot |
 
 #### Headers
@@ -52,7 +52,7 @@
 | `maxMultiSortColCount` | `number` | `3` | Maximum sorted columns when multi-sort is enabled |
 | `initialSorting` | `SortingState` | — | Initial sort state |
 | `onSortingChange` | `(s: SortingState) => void` | — | Called on sort change |
-| `manualSorting` | `boolean` | `false` | Disable client-side sort — handle externally |
+| `manualSorting` | `boolean` | `false` | Disable client-side sort; handle externally |
 
 #### Filtering
 
@@ -61,7 +61,7 @@
 | `enableColumnFilters` | `boolean` | `false` | Show per-column filter UI |
 | `filterDisplay` | `'row' \| 'icon'` | `'row'` | Filter as dedicated row or icon inside header cell |
 | `customFilterComponents` | `Record<string, ComponentType<CustomFilterProps<T, any>>>` | — | Register custom filter UI by `filterType` |
-| `manualFiltering` | `boolean` | `false` | Disable client-side filtering — handle externally |
+| `manualFiltering` | `boolean` | `false` | Disable client-side filtering; handle externally |
 | `columnFilters` | `ColumnFiltersState` | — | Controlled column filter state |
 | `onColumnFiltersChange` | `(f: ColumnFiltersState) => void` | — | Called on filter change |
 | `globalFilter` | `string` | — | Controlled global search value |
@@ -99,7 +99,7 @@ const columns = [
 
 `width` applies to filter popovers opened from header filter icons and to row-mode multi-select popups. It intentionally does not resize the column menu popover, which also contains sort and pinning actions.
 
-Custom filter UI can replace any built-in filter type. The second type parameter `V` on `CustomFilterProps` types the filter value — each component can declare its own value shape with no casting required:
+Custom filter UI can replace any built-in filter type. The second type parameter `V` on `CustomFilterProps` is the filter value type, so each component declares its own value shape without casts:
 
 ```tsx
 import type { CustomFilterProps } from '@loykin/gridkit'
@@ -151,7 +151,7 @@ function MyDateTimeRangeFilter<T extends object>({
 |---|---|---|---|
 | `visibilityState` | `VisibilityState` | — | Controlled column visibility |
 | `onColumnVisibilityChange` | `(v: VisibilityState) => void` | — | Called when column visibility changes |
-| `initialPinning` | `ColumnPinningState` | — | Initial pinned columns `{ left: [...], right: [...] }` |
+| `initialPinning` | `ColumnPinningState` | — | Initial pinned columns `{ start: [...], end: [...] }` |
 | `enableColumnPinning` | `boolean` | `false` | Show pin/unpin menu inside each column header |
 | `enableColumnReordering` | `boolean` | `false` | Enable drag-to-reorder columns by dragging the header |
 

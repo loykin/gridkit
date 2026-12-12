@@ -131,7 +131,7 @@ List views use the shared row/data/filtering props, but omit table-only options 
 | `fetchNextPage` | `() => void` | — | Called when the sentinel enters the viewport |
 | `rootMargin` | `string` | `'100px'` | IntersectionObserver `rootMargin` for early trigger |
 | `classNames` | `DataGridListClassNames` | — | Slot-based class injection (`root`, `frame`, `item`, `footer`, …) |
-| `styles` | `DataGridListStyles` | — | Slot-based inline styles — same keys as `classNames` |
+| `styles` | `DataGridListStyles` | — | Slot-based inline styles; same keys as `classNames` |
 
 ### List CSS variables
 
@@ -142,7 +142,7 @@ List views use the shared row/data/filtering props, but omit table-only options 
 
 ## DataGridCard (Card / Gallery View)
 
-Renders rows as a responsive card grid instead of a table. All filtering, sorting, global search, and infinite scroll work identically to `DataGridInfinity` — only the visual output changes.
+Renders rows as a responsive card grid. Filtering, sorting, global search and infinite scroll work as in `DataGridInfinity`.
 
 ### Basic usage
 
@@ -195,7 +195,7 @@ export function ProductGrid() {
 
 | Props | CSS generated | Behaviour |
 |---|---|---|
-| `minCardWidth={240}` | `repeat(auto-fill, minmax(240px, 1fr))` | Responsive — 1 col on mobile, 4+ on desktop |
+| `minCardWidth={240}` | `repeat(auto-fill, minmax(240px, 1fr))` | Responsive; 1 col on mobile, 4+ on desktop |
 | `minCardWidth={240} minColumns={2}` | `repeat(auto-fill, minmax(min(240px, 50%), 1fr))` | Responsive, but never fewer than 2 columns |
 | `cardColumns={4}` | `repeat(4, 1fr)` | Always exactly 4 columns |
 
@@ -206,9 +206,9 @@ All [shared props](../reference/props.md#shared-props-datagrid-datagridinfinity-
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `renderCard` | `(row: Row<T>) => ReactNode` | — | **Required.** Render function for each card |
-| `minCardWidth` | `number` | `240` | Minimum card width in px — column count adjusts automatically |
+| `minCardWidth` | `number` | `240` | Minimum card width in px; column count adjusts automatically |
 | `minColumns` | `number` | `1` | The grid never collapses below this number of columns |
-| `cardColumns` | `number` | — | Fixed column count — overrides `minCardWidth` and `minColumns` |
+| `cardColumns` | `number` | — | Fixed column count; overrides `minCardWidth` and `minColumns` |
 | `enableVirtualization` | `boolean` | `false` | Render only the visible card row band. Requires a fixed `containerHeight`, `tableHeight`, `fillContainer`, or `fillParent` |
 | `estimateCardHeight` | `number` | `200` | Estimated height in px of one card row band for virtualization |
 | `overscan` | `number` | `3` | Card row bands to render outside the visible window when virtualized |
@@ -218,7 +218,7 @@ All [shared props](../reference/props.md#shared-props-datagrid-datagridinfinity-
 | `rootMargin` | `string` | `'100px'` | IntersectionObserver `rootMargin` for early trigger |
 | `footer` | `ReactNode` | — | Static content below the card container |
 | `classNames` | `DataGridCardClassNames` | — | Slot-based class injection (`root`, `frame`, `card`, `footer`, …) |
-| `styles` | `DataGridCardStyles` | — | Slot-based inline styles — same keys as `classNames` |
+| `styles` | `DataGridCardStyles` | — | Slot-based inline styles; same keys as `classNames` |
 
 ### Card CSS variables
 
@@ -278,11 +278,11 @@ Chat views use the shared row/data/filtering props, but omit table-only options 
 | `tableHeight` | `string \| number \| 'auto'` | `'auto'` | Compatibility alias for `containerHeight` |
 | `footer` | `ReactNode` | — | Static content below the chat container |
 | `classNames` | `DataGridChatClassNames` | — | Slot-based class injection (`root`, `frame`, `messageWrapper`, `loadPrevious`, …) |
-| `styles` | `DataGridChatStyles` | — | Slot-based inline styles — same keys as `classNames` |
+| `styles` | `DataGridChatStyles` | — | Slot-based inline styles; same keys as `classNames` |
 
 ## DataGridAgentChat (Agent Event Stream)
 
-Renders an LLM agent run as a scrollable event stream. Built on `DataGridChat`, it adds a typed event model covering messages, tool calls, tool results, artifacts, and status events — with per-event-type render slots and an adapter pattern for any provider format.
+Renders an LLM agent run as a scrollable event stream. Built on `DataGridChat`, it adds a typed event model (messages, tool calls, tool results, artifacts, status events), a render slot per event type, and an adapter that maps a provider's event format to it.
 
 ### Basic usage
 
@@ -358,7 +358,7 @@ Inherits all `DataGridChat` props except `data`, `columns`, `renderMessage`, and
 | `adapter` | `AgentChatAdapter<TInput, TEvent>` | Converts provider events to GridKit's normalized event format. Accepts a function or `{ toEvents }` object |
 | `columns` | `DataGridColumnDef<TEvent>[]` | Override search/filter columns. Defaults to type, role, status, name, and content fields |
 | `getEventId` | `(event, index) => string` | Override row identity. Defaults to `event.id` |
-| `renderEvent` | `(event, ctx) => ReactNode` | Full event renderer override — takes precedence over all per-type slots |
+| `renderEvent` | `(event, ctx) => ReactNode` | Full event renderer override; takes precedence over all per-type slots |
 | `renderMessageContent` | `(event, ctx) => ReactNode` | Override message body rendering only |
 | `renderToolCall` | `(event, ctx) => ReactNode` | Override tool call rendering |
 | `renderToolResult` | `(event, ctx) => ReactNode` | Override tool result rendering |
@@ -366,7 +366,7 @@ Inherits all `DataGridChat` props except `data`, `columns`, `renderMessage`, and
 | `renderStatus` | `(event, ctx) => ReactNode` | Override status event rendering |
 | `renderEventActions` | `(event, ctx) => ReactNode` | Inject action buttons into any event |
 | `classNames` | `DataGridAgentChatClassNames` | Slot-based class injection (`root`, `frame`, `event`, `message`, `toolCall`, `eventBody`, `code`, `actions`, …) |
-| `styles` | `DataGridAgentChatStyles` | Slot-based inline styles — same keys as `classNames` |
+| `styles` | `DataGridAgentChatStyles` | Slot-based inline styles; same keys as `classNames` |
 | `getEventClassName` | `(event, ctx) => string` | Per-event class hook |
 | `getEventStyle` | `(event, ctx) => CSSProperties` | Per-event inline style hook |
 

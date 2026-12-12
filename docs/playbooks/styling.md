@@ -54,5 +54,5 @@ Check: pin matrix invariant I11.
 
 - Theme values are `--gridkit-*` CSS custom properties; never hard-code colours.
 - State styling uses `data-*` attributes (`data-pinned`, `data-sticky`, `data-segment`, `data-editing`,
-  `data-focused`, `data-wrap`, `data-dragging`), not extra classes.
+  `data-focused`, `data-wrap`, `data-dragging`).
 - All styles live in `src/styles/index.css`.

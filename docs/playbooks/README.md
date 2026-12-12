@@ -9,3 +9,4 @@ that enforces it.
 | [testing.md](testing.md) | Choosing or running tests, debugging CI |
 | [styling.md](styling.md) | Changing CSS or any inline position, `z-index` or width |
 | [public-api.md](public-api.md) | Adding or changing an export, prop, `meta` option, icon or label slot |
+| [writing.md](writing.md) | Writing or editing docs, doc comments or commit messages |

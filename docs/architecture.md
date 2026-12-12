@@ -2,11 +2,11 @@
 
 > Read this when: deciding where a change belongs, or before changing more than one file under `src/`.
 
-GridKit is a data view toolkit: one data layer (TanStack Table state, the DataStore and backend
-queries) drives several interchangeable views (table, list, card, chat, agent chat, and custom views
-built on the same hook). It renders structure; it is not headless
-([decisions/0001](decisions/0001-render-structure-not-headless.md)). Public names still start with
-`DataGrid` for historical reasons ([decisions/0004](decisions/0004-keep-public-names.md)).
+One data layer (TanStack Table state, the DataStore, backend queries) feeds several views: table,
+list, card, chat, agent chat, and custom views built on the same hook. GridKit renders the markup of
+each view ([decisions/0001](decisions/0001-render-structure-not-headless.md)). Every view's name
+starts with `DataGrid` because the project began as a table
+([decisions/0004](decisions/0004-keep-public-names.md)).
 
 ## Layers
 
@@ -91,12 +91,12 @@ total width, whether pinned segments stick, scroll padding. Header cell position
 
 ## Coupling that is intentional
 
-`src/core/table` is the built-in table composition layer, not a feature-free primitive. It imports the
-feature slices in `src/features/*` (sort indicators, filter controls, pinning and resize controls, row
+`src/core/table` builds the standard table and imports the feature slices in `src/features/*` (sort indicators, filter controls, pinning and resize controls, row
 action triggers, inline editing, selection, expansion, reordering). A slot or plugin model is not
 needed yet; if the coupling starts to hurt, the candidates for injection are `DataGridBodyCell`
 (editing, row actions), `DataGridFilterRow` (filter controls) and `DataGridHeaderCell` (sort, filter,
-pinning, resize). Start that as an internal refactor, not a public extension API.
+pinning, resize). Do it as an internal refactor first; a public extension API can come later if users
+need one.
 
 Keep `src/core/engine` backend-neutral, keep filter option and facet loading in `src/features/filters`,
 and keep product or domain behaviour out of GridKit.

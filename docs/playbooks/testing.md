@@ -24,7 +24,7 @@ packaging.
 | Unit / integration (Vitest, jsdom) | `pnpm test` | Logic and rendered DOM structure: sorting, filters, header groups, state persistence, chat scroll logic, virtualization, the CSS guard. jsdom has no layout, so it cannot check positions |
 | Browser E2E (`e2e/playground.test.mjs`) | `pnpm test:e2e` | Regressions jsdom cannot see: resize vs reorder, header alignment, fill-container height, popover clipping, persistence after reload, pinning, row actions, selection, editing, tree and detail expansion |
 | Pin matrix (`e2e/pin-matrix.mjs`) | `pnpm test:pin-matrix` | Geometric layout invariants across 560 layouts |
-| Scroll benchmark (`e2e/pin-perf.mjs`) | `node e2e/pin-perf.mjs` | Frame time before/after a rendering change; not a pass/fail test |
+| Scroll benchmark (`e2e/pin-perf.mjs`) | `node e2e/pin-perf.mjs` | Frame time before and after a rendering change (numbers only, no pass/fail) |
 
 `test:e2e` and `test:pin-matrix` each start the playground's Vite server; Vite locks the project, so
 run them one after the other.
@@ -72,6 +72,6 @@ pnpm test:pin-matrix --browser firefox --connect ws://127.0.0.1:3000/ --check 1
 ## Scroll benchmark
 
 `node e2e/pin-perf.mjs [--browser chromium|webkit] [--rows 10000] [--runs 3] [--uncapped 1]` scrolls
-the harness one step per frame and records frame intervals. Compare **production builds**: development
+the harness one step per frame and records frame intervals. Compare production builds: development
 builds inflate React element creation. Run before and after from two checkouts, alternating, with the
 same browser.

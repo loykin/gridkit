@@ -1,8 +1,8 @@
-# GridKit — agent guide
+# GridKit agent guide
 
 `@loykin/gridkit` is a React data view toolkit on TanStack Table: one data layer drives table, list,
-card, chat and custom views. It renders structure (not headless). Public names start with `DataGrid`
-for every view, not only tables.
+card, chat and custom views. It renders the markup of each view. Every view's name starts with
+`DataGrid`, including the list, card and chat views.
 
 This file only points into `docs/`; rules live there. [docs/README.md](docs/README.md) explains the
 layout and where new text belongs.

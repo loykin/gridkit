@@ -16,7 +16,7 @@ Pagination is opt-in. The `pagination` prop activates TanStack Table's paginatio
 
 ### Placement Options
 
-**footer — below the grid**
+Below the grid, in `footer`:
 
 ```tsx
 import { DataGrid, DataGridPaginationBar } from '@loykin/gridkit'
@@ -41,7 +41,7 @@ can each own their layout.
 }
 ```
 
-**toolbar — inside the filter row**
+In the toolbar:
 
 ```tsx
 import { DataGrid, DataGridPaginationCompact } from '@loykin/gridkit'
@@ -54,7 +54,7 @@ import { DataGrid, DataGridPaginationCompact } from '@loykin/gridkit'
 />
 ```
 
-**numbered pages**
+Numbered pages:
 
 ```tsx
 import { DataGrid, DataGridPaginationPages } from '@loykin/gridkit'
@@ -67,7 +67,7 @@ import { DataGrid, DataGridPaginationPages } from '@loykin/gridkit'
 />
 ```
 
-**external — outside the DataGrid**
+Outside the DataGrid:
 
 ```tsx
 import { DataGrid, DataGridPaginationBar } from '@loykin/gridkit'

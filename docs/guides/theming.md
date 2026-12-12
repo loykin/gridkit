@@ -6,7 +6,7 @@
 
 GridKit has two customization surfaces:
 
-**1. CSS variables** — colors, spacing, fonts, backgrounds. If it's a design token, it goes here.
+1. CSS variables for colours, spacing, fonts and backgrounds: anything that is a design token.
 
 ```css
 :root {
@@ -17,7 +17,7 @@ GridKit has two customization surfaces:
 }
 ```
 
-**2. `classNames` prop** — structural class injection. Use this for layout utilities, shadows, and hover effects that CSS variables cannot express — not for colors or spacing that already have a `--gridkit-*` token.
+2. The `classNames` prop, for layout utilities, shadows and hover effects that have no CSS variable. Colours and spacing that have a `--gridkit-*` token belong in the variables.
 
 ```tsx
 // Good — structure/layout that has no --gridkit-* equivalent
@@ -40,11 +40,11 @@ GridKit has two customization surfaces:
 />
 ```
 
-**With shadcn/ui** — works out of the box. The `--gridkit-*` variables automatically fall back to your existing shadcn CSS variables.
+With shadcn/ui, the `--gridkit-*` variables fall back to your shadcn CSS variables, so no setup is needed.
 
-**Standalone** — hardcoded defaults are applied automatically. No configuration needed.
+Without shadcn/ui, built-in defaults apply.
 
-**Custom theme** — override only what you need:
+To customize, override only the variables you need:
 
 ```css
 :root {
@@ -226,7 +226,7 @@ Adapter metrics are defaults, not locks. Explicit grid configuration wins:
 />
 ```
 
-`headerHeight` is a layout input, not just a paint override. GridKit uses the
+`headerHeight` is a layout input as well as a paint value. GridKit uses the
 resolved value for grouped-header geometry and also exposes it as
 `--gridkit-header-height` so header controls remain aligned. An explicit
 `headerHeight` prop overrides the adapter metric; changing only the CSS variable
@@ -392,7 +392,7 @@ Internal styles (virtualization positions, column widths) are applied first; use
 style={{ ...internalStyle, ...styles?.row }}
 ```
 
-The following properties are structural — overriding them will break layout:
+Overriding these structural properties breaks layout:
 
 | Slot | Protected properties |
 |---|---|
