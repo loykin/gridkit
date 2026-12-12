@@ -16,12 +16,10 @@
 // --shard i/n runs every n-th case starting at i (cases interleave, so shards take similar time); CI
 // runs the shards as parallel jobs. With --check, a shard must run exactly its share of the matrix.
 //
-// --check 1 is the acceptance gate (CI): exit 1 if any gated invariant fails in any case, if a case
-// errors, or if the matrix is incomplete. REPORT_ONLY invariants are pre-existing problems tracked
-// separately (docs/design/sticky-pinning.md §6); their counts depend on fonts, so they are printed,
-// not gated.
+// --check 1 is the acceptance gate (CI): exit 1 if any invariant fails in any case, if a case errors,
+// or if the matrix is incomplete.
 
-/* global document, requestAnimationFrame, Event, URLSearchParams, console */
+/* global document, requestAnimationFrame, Event, NodeFilter, URLSearchParams, console */
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -41,7 +39,6 @@ const FILTER = args.get('filter')
 const EXECUTABLE = args.get('executable')
 const CHECK = args.get('check') === '1'
 const CONNECT = args.get('connect')
-const REPORT_ONLY = new Set(['I11-nowrap-single-line'])
 const EXPECTED_CASES = 560
 const PORT = 5179
 const BASE_URL = `http://127.0.0.1:${PORT}`
@@ -160,9 +157,14 @@ function snapshot() {
   const wrapIssues = []
   for (const el of cellEls) {
     if (el.getAttribute('data-wrap') === 'true' || wrapIssues.length >= 3) continue
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)))
+    // Line boxes of the text itself; element boxes (e.g. the CellText span) are not lines.
+    const tops = new Set()
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top))
+    }
     if (tops.size > 1) wrapIssues.push({ col: el.getAttribute('data-col-id'), lines: tops.size, text: el.textContent.slice(0, 40) })
   }
 
@@ -545,14 +547,14 @@ async function main() {
       tally.set(inv, t)
     }
     console.log(`\n${report.length} cases on ${BROWSER}${SHARD_COUNT > 1 ? ` (shard ${SHARD_INDEX}/${SHARD_COUNT})` : ''} → ${OUT}`)
-    for (const [inv, t] of [...tally.entries()].sort()) console.log(`${inv.padEnd(32)} pass ${String(t.pass).padStart(4)}  fail ${String(t.fail).padStart(4)}${REPORT_ONLY.has(inv) ? '  (report only)' : ''}`)
+    for (const [inv, t] of [...tally.entries()].sort()) console.log(`${inv.padEnd(32)} pass ${String(t.pass).padStart(4)}  fail ${String(t.fail).padStart(4)}`)
 
     if (CHECK) {
       const problems = []
       const expected = Math.floor((EXPECTED_CASES - SHARD_INDEX) / SHARD_COUNT) + 1
       if (!FILTER && !ONLY && report.length !== expected) problems.push(`expected ${expected} cases, ran ${report.length}`)
       for (const r of report) for (const [inv, v] of Object.entries(r.results)) {
-        if (!v.ok && !REPORT_ONLY.has(inv)) problems.push(`${r.id} ${inv}: ${v.msg ?? ''}`.slice(0, 300))
+        if (!v.ok) problems.push(`${r.id} ${inv}: ${v.msg ?? ''}`.slice(0, 300))
       }
       if (problems.length) {
         console.error(`\nPin matrix gate failed (${problems.length}):`)

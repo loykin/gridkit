@@ -8,6 +8,7 @@ import {
   type TableFeatures,
 } from '@/core/engine/tanstack/gridKitTable'
 import type { ReactNode } from 'react'
+import { defaultCell } from '@/core/table/CellText'
 
 export interface EditCellProps<TData extends RowData, TValue = unknown> {
   value: TValue
@@ -61,7 +62,9 @@ declare module '@tanstack/react-table' {
     /**
      * Allow cell content to wrap to multiple lines.
      * Row height adjusts automatically via the virtualizer's measureElement.
-     * When false (default) content is truncated with an ellipsis.
+     * When false (default) content stays on one line: the default cell renderer truncates it with an
+     * ellipsis; a custom `cell` renderer is clipped at the cell edge unless it wraps its text in
+     * `CellText`.
      */
     wrap?: boolean
     /**
@@ -77,7 +80,7 @@ declare module '@tanstack/react-table' {
 
 // ── Feature ───────────────────────────────────────────────────────────────────
 export const ColumnFlexFeature: TableFeature = {
-  getDefaultColumnDef: () => ({ minSize: 60 }),
+  getDefaultColumnDef: () => ({ minSize: 60, cell: defaultCell }),
 
   constructTableAPIs: (table) => {
     assignTableAPIs('columnFlexFeature', table, {

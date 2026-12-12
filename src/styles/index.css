@@ -939,8 +939,14 @@
   overflow-clip-margin: 1px;
   padding: 4px var(--gridkit-cell-padding-x, 12px);
   font-size: 13px;
+  white-space: nowrap;
   background: var(--_row-bg, var(--gridkit-background));
 }
+.gridkit-cell-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gridkit-cell[data-overflow="visible"] .gridkit-cell-text { overflow: visible; }
 .gridkit-cell:focus {
   outline: none;
 }

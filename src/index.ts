@@ -20,6 +20,8 @@ export { DataGridPaginationPages } from './core/controls/DataGridPaginationPages
 export { ColumnVisibilityDropdown } from './core/controls/ColumnVisibilityDropdown'
 export { GlobalSearch } from './features/filters/components/GlobalSearch'
 export { SelectFilter, MultiSelectFilter } from './features/filters/components/ToolbarFilters'
+export { CellText } from './core/table/CellText'
+export type { CellTextProps } from './core/table/CellText'
 export { TreeCell } from './features/expanding/TreeCell'
 export { ExpandToggleCell } from './features/expanding/ExpandToggleCell'
 export { DragHandleCell } from './features/reordering/DragHandleCell'

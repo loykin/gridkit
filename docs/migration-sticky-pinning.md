@@ -16,6 +16,10 @@ so this note is for applications that style or query the grid's internal element
 - The empty message, group rows and detail rows render once and stay in the visible area while
   scrolling horizontally. The empty message is centred in the visible body.
 - With every column pinned in a fixed-height grid, rows now render (they rendered nothing before).
+- Cells without `meta.wrap` stay on one line again, as documented (they had been wrapping since
+  `3a97da4`). Default-rendered values truncate with an ellipsis; custom `cell` renderers are clipped at
+  the cell edge, or truncate with an ellipsis when they wrap their text in the exported `CellText`.
+  Columns that relied on the accidental wrapping need `meta: { wrap: true }`.
 - Moving keyboard focus with the arrow keys scrolls horizontally so the focused cell is visible and
   not hidden under a pinned column (before, focus could move off-screen).
 - If the pinned columns do not fit the viewport (they must leave `min(centre width, 64px)` of the
@@ -35,6 +39,7 @@ so this note is for applications that style or query the grid's internal element
 | cells as direct children of `.gridkit-row` | cells inside segment wrappers: `.gridkit-row > [data-segment="start" \| "center" \| "end"] > .gridkit-cell` (wrappers are `role="presentation"`) |
 | group row: label cell plus a spacer cell | group row: one cell |
 | header label: unstyled `span` with inline ellipsis styles | `span.gridkit-header-cell-label` (styles in CSS) |
+| default-rendered cell value as a bare text node | `span.gridkit-cell-text` inside `.gridkit-cell` (custom `cell` renderers are not wrapped) |
 
 Unchanged: `.gridkit-cell`, `.gridkit-header-cell`, `data-col-id`, `data-pinned="left" | "right"`,
 `data-pinned-edge`, `.gridkit-detail-row`, `.gridkit-group-row`, `.gridkit-empty`.

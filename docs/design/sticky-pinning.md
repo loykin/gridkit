@@ -135,19 +135,16 @@ runner and harness):
 | I10 hover covers row / pinned resize keeps alignment | 3 / 3 | 0 |
 | I2 header–body edges, I3/I4 scroll motion, I5 opaque cover, I8 scroll range, I10 drag | 0 | 0 |
 | I10 keyboard focus scrolled into view *(pre-existing, fixed separately)* | 4 | 0 |
-| I11 `wrap: false` stays on one line *(pre-existing)* | 478 | 514 |
+| I11 `wrap: false` stays on one line *(pre-existing, fixed separately)* | 478 | 0 |
 
 These are Chromium and WebKit numbers on macOS; the two engines give identical verdicts. Firefox on
 Linux follows the same pattern (e.g. I1 326 → 0, I9 402 → 0, I0 36 → 0).
 
-- The I11 increase is the 36 `pin=all` cases that rendered no rows before (I0). Their cells now
-  render, so the old nowrap issue becomes visible there.
 - I7 measures a full-width row by its content cell.
 - I0 skips grouping, which starts collapsed.
 
-**CI gate.** `pnpm test:pin-matrix --check 1` exits 1 if a gated invariant fails, a case errors, or the
-matrix is incomplete. I11 is reported but not gated (pre-existing, and its count depends on fonts).
-The gate passes on the sticky code and fails on the split code. CI runs it as a separate job per
+**CI gate.** `pnpm test:pin-matrix --check 1` exits 1 if any invariant fails, a case errors, or the
+matrix is incomplete. The gate passes on the sticky code and fails on the split code. CI runs it as a separate job per
 browser and `--shard i/n` (two shards each, in parallel with the build job).
 
 **Firefox.** Playwright's Firefox 1.65.2 cannot create a profile on macOS 27
@@ -184,8 +181,3 @@ inflate React element creation and add prop-diff logging.
 
   The cost follows the number of sticky elements. One per side per row is the minimum for a row-based
   DOM.
-
-## 8. Known gap (pre-existing, tracked separately)
-
-- **I11:** `meta.wrap: false` does not truncate. The fix is `white-space: nowrap; text-overflow:
-  ellipsis` on cell content. It changes the visible default, so it needs its own release note.

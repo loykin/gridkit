@@ -1525,7 +1525,7 @@ const columns: DataGridColumnDef<User>[] = [
       minWidth: 100,
       align: 'left',        // 'left' | 'center' | 'right'
       pin: 'left',          // 'left' | 'right'
-      wrap: true,           // allow multi-line cell content
+      wrap: true,           // allow multi-line cell content (default: one line, ellipsis)
       filterType: 'text',   // 'text' | 'select' | 'multi-select' | 'number' | 'date' | 'date-range' | 'datetime' | 'datetime-range' | 'custom' | false
       filterParams: {
         width: 260,         // filter popover width for icon-mode filters
@@ -1544,6 +1544,21 @@ const columns: DataGridColumnDef<User>[] = [
     },
   },
 ]
+```
+
+Cells stay on one line unless `meta.wrap` is set. Default-rendered values truncate with an ellipsis.
+A custom `cell` renderer is clipped at the cell edge; wrap its text in `CellText` to get the same
+ellipsis:
+
+```tsx
+import { CellText } from '@loykin/gridkit'
+
+{ id: 'user', header: 'User', cell: ({ row }) => (
+  <>
+    <Avatar src={row.original.avatar} />
+    <CellText title={row.original.name}>{row.original.name}</CellText>
+  </>
+) }
 ```
 
 Grouped headers use TanStack's nested `columns` shape:
