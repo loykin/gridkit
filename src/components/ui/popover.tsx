@@ -10,6 +10,7 @@ import React, {
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { readGridKitVars, sameGridKitVars } from '@/core/utils/readGridKitVars'
+import { GRID_Z } from '@/core/stacking'
 
 // ── Context ────────────────────────────────────────────────────────────────────
 
@@ -178,7 +179,7 @@ export function PopoverContent({
       className={cn('gridkit-popover-content', className)}
       style={{
         position: 'fixed',
-        zIndex: 50,
+        zIndex: GRID_Z.portal,
         ...themeVars,
         ...(isCenter && { transform: 'translateX(-50%)' }),
         ...pos,

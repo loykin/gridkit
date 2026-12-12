@@ -1,0 +1,57 @@
+# Migration — sticky pinned columns
+
+Pinned columns used to be rendered as three separate regions (left / center / right), each with its own
+copy of every row. They are now one row per data row, with pinned columns held in place by
+`position: sticky` inside a single horizontal scroller. Design and measurements:
+[design/sticky-pinning.md](design/sticky-pinning.md).
+
+**No prop or callback changes.** `enableColumnPinning`, `initialPinning`, `meta.pin`,
+`onColumnPinningChange` and the column-pinning state behave as before. Only the rendered DOM changed,
+so this note is for applications that style or query the grid's internal elements.
+
+## Behaviour fixes you will see
+
+- Rows keep one height across pinned and unpinned columns: a wrapping centre cell no longer leaves
+  pinned cells (for example a right-pinned action button) misaligned.
+- The empty message, group rows and detail rows render once and stay in the visible area while
+  scrolling horizontally. The empty message is centred in the visible body.
+- With every column pinned in a fixed-height grid, rows now render (they rendered nothing before).
+- If the pinned columns do not fit the viewport (they must leave `min(centre width, 64px)` of the
+  centre visible), they temporarily stop sticking and scroll like other columns, so every column stays
+  reachable. Pinning state is not changed and sticking resumes when the grid is wide enough. The
+  decision is held while a column is being resized.
+
+## DOM changes
+
+| Before | Now |
+|---|---|
+| `.gridkit-region-grid`, `.gridkit-body-regions` | removed |
+| `.gridkit-region`, `.gridkit-region--left`, `--center`, `--right` | removed |
+| one `.gridkit-body-scroll` per region (pinned ones also `.gridkit-body-scroll--pinned`) | one `.gridkit-body-scroll` for the whole body |
+| one header row per region | one header row; its scroller is `.gridkit-header-scroll` |
+| a data row split across three `role="row"` elements | one `role="row"` per data row |
+| cells as direct children of `.gridkit-row` | cells inside segment wrappers: `.gridkit-row > [data-segment="start" \| "center" \| "end"] > .gridkit-cell` (wrappers are `role="presentation"`) |
+| group row: label cell plus a spacer cell | group row: one cell |
+| header label: unstyled `span` with inline ellipsis styles | `span.gridkit-header-cell-label` (styles in CSS) |
+
+Unchanged: `.gridkit-cell`, `.gridkit-header-cell`, `data-col-id`, `data-pinned="left" | "right"`,
+`data-pinned-edge`, `.gridkit-detail-row`, `.gridkit-group-row`, `.gridkit-empty`.
+
+Header and filter rows use the same `[data-segment]` wrappers. A pinned segment that is currently
+sticking also carries `data-sticky="true"`.
+
+## Updating custom CSS
+
+| If you targeted | Use |
+|---|---|
+| `.gridkit-region--left` / `--right` (edge shadow, background) | `.gridkit-row > [data-segment="start"][data-sticky]` / `[data-segment="end"][data-sticky]`, and `.gridkit-header [data-segment="start"][data-sticky]` for the header |
+| `.gridkit-row > .gridkit-cell` | `.gridkit-row .gridkit-cell` |
+| `.gridkit-region--center .gridkit-body-scroll` (scripts reading `scrollLeft`/`scrollTop`) | `.gridkit-body-scroll` |
+| `z-index` on `.gridkit-resize-handle` or `.gridkit-scrollbar-track` | these layers are now set inline from `GRID_Z` (`src/core/stacking.ts`); a stylesheet rule no longer applies without `!important` |
+
+Geometry (position, offsets, widths, flex) and stacking (z-index) are set by the grid in TypeScript;
+stylesheets should only paint (colours, borders, shadows, padding, typography). Overriding geometry from
+CSS fights inline styles and is not supported.
+
+Pinned segments are opaque so centre cells can scroll beneath them. If you set a translucent row
+background, the segment's `background: var(--gridkit-background)` sits underneath it.

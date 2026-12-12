@@ -1,11 +1,14 @@
 import type { Column, Header, HeaderGroup } from '@/core/engine/tanstack/gridKitTable'
 import type { HeaderGroupLayout } from '@/types'
 import { toPhysicalPinRegion, type PhysicalPinRegion } from './tableUtils'
+import { columnSegmentOf, type ColumnSegment } from './columnSegments'
 
 export interface HeaderLayoutPlan<T extends object> {
   width: number
   height: number
   rowHeight: number
+  /** Width of each column segment; cells are positioned relative to their own segment. */
+  segmentWidths: Record<ColumnSegment, number>
   cells: HeaderLayoutCell<T>[]
 }
 
@@ -13,6 +16,8 @@ export interface HeaderLayoutCell<T extends object> {
   id: string
   header: Header<T, unknown>
   depth: number
+  segment: ColumnSegment
+  /** Offset from the left edge of the cell's segment. */
   left: number
   top: number
   width: number
@@ -23,8 +28,6 @@ export interface HeaderLayoutCell<T extends object> {
   isPlaceholder: boolean
   render: boolean
   pin: false | 'left' | 'right'
-  right?: number
-  zIndex: number
 }
 
 interface BuildHeaderLayoutPlanInput<T extends object> {
@@ -109,38 +112,6 @@ function getVisualRange<T extends object>(
   }
 }
 
-function getPinnedCoordinates<T extends object>({
-  leafColumns,
-  pin,
-  fallbackLeft,
-}: {
-  leafColumns: Column<T, unknown>[]
-  pin: PinRegion
-  fallbackLeft: number
-}) {
-  if (pin === 'left') {
-    return {
-      left: leafColumns[0]?.getStart('start') ?? fallbackLeft,
-      right: undefined,
-      zIndex: 2,
-    }
-  }
-
-  if (pin === 'right') {
-    return {
-      left: fallbackLeft,
-      right: leafColumns[leafColumns.length - 1]?.getAfter('end') ?? 0,
-      zIndex: 2,
-    }
-  }
-
-  return {
-    left: fallbackLeft,
-    right: undefined,
-    zIndex: 1,
-  }
-}
-
 function splitByPinRegion<T extends object>(columns: Column<T, unknown>[]) {
   const segments: Array<{ pin: PinRegion, columns: Column<T, unknown>[] }> = []
 
@@ -164,11 +135,15 @@ export function buildHeaderLayoutPlan<T extends object>({
   rowHeight,
 }: BuildHeaderLayoutPlanInput<T>): HeaderLayoutPlan<T> {
   const visibleLeafColumnIds = new Set(visibleLeafColumns.map((column) => column.id))
+  // Offsets are per segment: a pinned column's position is independent of the scrolled centre.
   const offsets = new Map<string, number>()
+  const segmentWidths: Record<ColumnSegment, number> = { start: 0, center: 0, end: 0 }
   let totalWidth = 0
 
   for (const column of visibleLeafColumns) {
-    offsets.set(column.id, totalWidth)
+    const segment = columnSegmentOf(column)
+    offsets.set(column.id, segmentWidths[segment])
+    segmentWidths[segment] += column.getSize()
     totalWidth += column.getSize()
   }
 
@@ -204,9 +179,8 @@ export function buildHeaderLayoutPlan<T extends object>({
 
     for (const segment of segments) {
       const width = segment.columns.reduce((sum, column) => sum + column.getSize(), 0)
-      const fallbackLeft = getLeafLeft(segment.columns, offsets)
+      const left = getLeafLeft(segment.columns, offsets)
       const pin = isSplit ? segment.pin : getRegion(segment.columns)
-      const pinned = getPinnedCoordinates({ leafColumns: segment.columns, pin, fallbackLeft })
       const isLeafHeader = header.subHeaders.length === 0 && !header.isPlaceholder
       const isPlaceholder = header.isPlaceholder
       const render = !(layout === 'span' && isPlaceholder)
@@ -215,7 +189,8 @@ export function buildHeaderLayoutPlan<T extends object>({
         id: isSplit ? `${header.id}:${pin || 'center'}:${segment.columns[0]?.id ?? 'empty'}` : header.id,
         header,
         depth: header.depth - depthOffset,
-        left: pinned.left,
+        segment: pin === 'left' ? 'start' : pin === 'right' ? 'end' : 'center',
+        left,
         top: (topDepth - depthOffset) * rowHeight,
         width,
         height: rowSpan * rowHeight,
@@ -225,8 +200,6 @@ export function buildHeaderLayoutPlan<T extends object>({
         isPlaceholder,
         render,
         pin,
-        right: pinned.right,
-        zIndex: pinned.zIndex,
       }
 
       cells.push(cell)
@@ -237,6 +210,7 @@ export function buildHeaderLayoutPlan<T extends object>({
     width: totalWidth,
     height: planHeight,
     rowHeight,
+    segmentWidths,
     cells,
   }
 }

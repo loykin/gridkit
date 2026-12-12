@@ -14,8 +14,8 @@ import {
 } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
 import type { DataGridClassNames, HeaderGroupLayout, TableViewConfig, TableWidthMode } from '@/types'
-import { buildHeaderLayoutPlan } from './buildHeaderLayoutPlan'
-import { isPinnedEdge } from './tableUtils'
+import { buildHeaderLayoutPlan, type HeaderLayoutCell } from './buildHeaderLayoutPlan'
+import { columnSegmentProps, splitColumnSegments, type ColumnSegment } from './columnSegments'
 import { DataGridHeaderCellFrame, SortableDataGridHeaderCell } from './DataGridHeaderCell'
 
 interface DataGridHeaderLayoutProps<T extends object>
@@ -34,10 +34,11 @@ interface DataGridHeaderLayoutProps<T extends object>
   headerGroups: HeaderGroup<T>[]
   table: Table<T>
   visibleLeafColumns?: Column<T>[]
-  virtual: boolean
   tableWidthMode?: TableWidthMode
   headerGroupLayout?: HeaderGroupLayout
   headerHeight?: number
+  /** Whether pinned segments stick (see TableLayoutModel.pinnedSticky). */
+  stickySegments?: boolean
   classNames?: DataGridClassNames
 }
 
@@ -46,7 +47,6 @@ export function DataGridHeaderLayout<T extends object>({
   table,
   visibleLeafColumns: visibleLeafColumnsProp,
   enableColumnResizing,
-  virtual,
   bordered,
   tableWidthMode = 'spacer',
   headerGroupLayout = 'padded',
@@ -58,6 +58,7 @@ export function DataGridHeaderLayout<T extends object>({
   enableColumnMenu = false,
   renderColumnMenu,
   customFilterComponents,
+  stickySegments = true,
   classNames,
 }: DataGridHeaderLayoutProps<T>) {
   const visibleLeafColumns = visibleLeafColumnsProp ?? table.getVisibleLeafColumns()
@@ -84,7 +85,45 @@ export function DataGridHeaderLayout<T extends object>({
   }
 
   const renderedCells = plan.cells.filter((cell) => cell.render)
-  const sortableItems = visibleLeafColumns.map((column) => column.id)
+  const segments = splitColumnSegments(visibleLeafColumns)
+  // Only centre columns reorder; pinned headers keep their place (as with the former split regions).
+  const sortableItems = segments.center.map((column) => column.id)
+
+  const renderCell = (cell: HeaderLayoutCell<T>) => {
+    const segmentColumns = segments[cell.segment]
+    const isLast = segmentColumns[segmentColumns.length - 1]?.id === cell.header.column.id
+    const commonProps = {
+      header: cell.header,
+      table,
+      layoutCell: cell,
+      bordered,
+      tableWidthMode,
+      isLast,
+      classNames,
+      enableColumnResizing,
+      enableColumnFilters,
+      filterDisplay,
+      enableColumnPinning,
+      enableColumnMenu,
+      renderColumnMenu,
+      customFilterComponents,
+    }
+
+    if (enableColumnReordering && cell.segment === 'center' && cell.isLeafHeader && !cell.isPlaceholder) {
+      return <SortableDataGridHeaderCell key={cell.id} {...commonProps} disabled={false} />
+    }
+    return <DataGridHeaderCellFrame key={cell.id} {...commonProps} />
+  }
+
+  const renderSegment = (segment: ColumnSegment) => {
+    const width = plan.segmentWidths[segment]
+    if (segment !== 'center' && width === 0) return null
+    return (
+      <div key={segment} {...columnSegmentProps(segment, width, stickySegments)}>
+        {renderedCells.filter((cell) => cell.segment === segment).map(renderCell)}
+      </div>
+    )
+  }
 
   const content = (
     <div
@@ -93,51 +132,15 @@ export function DataGridHeaderLayout<T extends object>({
       data-header-group-layout={headerGroupLayout}
       style={{
         position: 'relative',
+        display: 'flex',
         width: plan.width,
         minWidth: '100%',
         height: plan.height,
       }}
     >
-      {renderedCells.map((cell) => {
-        const edge = isPinnedEdge(cell.header.column, table)
-        const isLast = visibleLeafColumns[visibleLeafColumns.length - 1]?.id === cell.header.column.id
-        const isPinned = !!cell.header.column.getIsPinned()
-        const commonProps = {
-          header: cell.header,
-          table,
-          layoutCell: cell,
-          virtual,
-          bordered,
-          tableWidthMode,
-          isLast,
-          edge,
-          classNames,
-          enableColumnResizing,
-          enableColumnFilters,
-          filterDisplay,
-          enableColumnPinning,
-          enableColumnMenu,
-          renderColumnMenu,
-          customFilterComponents,
-        }
-
-        if (enableColumnReordering && cell.isLeafHeader && !cell.isPlaceholder) {
-          return (
-            <SortableDataGridHeaderCell
-              key={cell.id}
-              {...commonProps}
-              disabled={isPinned}
-            />
-          )
-        }
-
-        return (
-          <DataGridHeaderCellFrame
-            key={cell.id}
-            {...commonProps}
-          />
-        )
-      })}
+      {renderSegment('start')}
+      {renderSegment('center')}
+      {renderSegment('end')}
     </div>
   )
 

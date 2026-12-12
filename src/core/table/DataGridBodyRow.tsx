@@ -5,18 +5,18 @@ import { cn } from '@/lib/utils'
 import type { DataGridClassNames, DataGridStyles, TableViewConfig } from '@/types'
 import type { GridFocusCell } from '@/core/hooks/useGridKeyboardNavigation'
 import { DataGridBodyCell } from './DataGridBodyCell'
+import { RowSegments } from './RowSegments'
+import type { TableLayoutModel } from './layout/tableLayoutTypes'
 
 interface DataGridBodyRowProps<T extends object>
   extends Pick<TableViewConfig<T>, 'onRowClick' | 'rowCursor' | 'bordered'> {
   row: Row<T>
   table: Table<T>
+  layout: TableLayoutModel<T>
   style?: CSSProperties
   dataIndex?: number
   measureRef?: (node: Element | null) => void
   showSpacer?: boolean
-  fillLast?: boolean
-  visibleColumnIds?: Set<string>
-  pinning?: boolean
   rowHeight?: number
   onActionTrigger?: (row: T, el: HTMLElement) => void
   isLastRow?: boolean
@@ -33,15 +33,13 @@ interface DataGridBodyRowProps<T extends object>
 export function DataGridBodyRow<T extends object>({
   row,
   table,
+  layout,
   onRowClick,
   rowCursor,
   style,
   dataIndex,
   measureRef,
   showSpacer = false,
-  fillLast = false,
-  visibleColumnIds,
-  pinning = true,
   bordered = false,
   rowHeight,
   onActionTrigger,
@@ -55,9 +53,7 @@ export function DataGridBodyRow<T extends object>({
   onCellKeyDown,
   onCellFocus,
 }: DataGridBodyRowProps<T>) {
-  const visibleCells = visibleColumnIds
-    ? row.getVisibleCells().filter((cell) => visibleColumnIds.has(cell.column.id))
-    : row.getVisibleCells()
+  const cellsByColumn = new Map(row.getVisibleCells().map((cell) => [cell.column.id, cell]))
   return (
     <div
       role="row"
@@ -72,38 +68,34 @@ export function DataGridBodyRow<T extends object>({
       )}
       style={{ ...styles?.row, minHeight: rowHeight, ...style }}
     >
-      {visibleCells.map((cell, idx) => {
-        const isLast = idx === visibleCells.length - 1
-        const isFillCell = fillLast && isLast && !cell.column.getIsPinned()
-
-        return (
-          <DataGridBodyCell
-            key={cell.id}
-            cell={cell}
-            row={row}
-            table={table}
-            bordered={bordered}
-            isLast={isLast}
-            isFillCell={isFillCell}
-            pinning={pinning}
-            onActionTrigger={onActionTrigger}
-            classNames={classNames}
-            styles={styles}
-            rowIndex={rowIndex}
-            colIndex={columnIndexById?.get(cell.column.id)}
-            focusedCell={focusedCell}
-            activeFocusedCell={activeFocusedCell}
-            onCellKeyDown={onCellKeyDown}
-            onCellFocus={onCellFocus}
-          />
-        )
-      })}
-      {showSpacer && (
-        <div
-          role="gridcell"
-          style={{ flex: 1, minWidth: 0, padding: 0 }}
-        />
-      )}
+      <RowSegments
+        layout={layout}
+        showSpacer={showSpacer}
+        renderCell={(column, { isLast, isFillCell }) => {
+          const cell = cellsByColumn.get(column.id)
+          if (!cell) return null
+          return (
+            <DataGridBodyCell
+              key={cell.id}
+              cell={cell}
+              row={row}
+              table={table}
+              bordered={bordered}
+              isLast={isLast}
+              isFillCell={isFillCell}
+              onActionTrigger={onActionTrigger}
+              classNames={classNames}
+              styles={styles}
+              rowIndex={rowIndex}
+              colIndex={columnIndexById?.get(cell.column.id)}
+              focusedCell={focusedCell}
+              activeFocusedCell={activeFocusedCell}
+              onCellKeyDown={onCellKeyDown}
+              onCellFocus={onCellFocus}
+            />
+          )
+        }}
+      />
     </div>
   )
 }

@@ -338,8 +338,8 @@ test('fillContainer row date filters and horizontal scrollbar stay within layout
 
   const layout = await page.evaluate(() => {
     const root = globalThis.document.querySelector('[data-testid="fill-long-case"]')
-    const bodyCenter = root?.querySelector('.gridkit-region.gridkit-region--center > .gridkit-body-scroll')
-    const headerCenter = root?.querySelector('.gridkit-header .gridkit-region.gridkit-region--center')
+    const bodyCenter = root?.querySelector('.gridkit-body-scroll')
+    const headerCenter = root?.querySelector('.gridkit-header .gridkit-header-scroll')
     const hTrack = root?.querySelector('.gridkit-scrollbar-track:not([style*="absolute"])')
     const dateButton = root?.querySelector('.gridkit-filter-cell [aria-label="Filter startDate by date"]')
     const dateCell = dateButton?.closest('.gridkit-filter-cell')
@@ -590,7 +590,7 @@ test('pinned body cells stay aligned while horizontally scrolling', async () => 
       }
     }
 
-    const scroller = globalThis.document.querySelector('.gridkit-region.gridkit-region--center > .gridkit-body-scroll')
+    const scroller = globalThis.document.querySelector('.gridkit-body-scroll')
 
     return {
       scrollLeft: scroller?.scrollLeft ?? 0,
@@ -619,7 +619,7 @@ test('pinned body cells stay aligned while horizontally scrolling', async () => 
     `Initial Status body cell is not aligned with header: cell ${before.status.cell.right}, header ${before.status.header.right}`,
   )
 
-  await page.locator('.gridkit-region.gridkit-region--center > .gridkit-body-scroll').evaluate((node) => {
+  await page.locator('.gridkit-body-scroll').evaluate((node) => {
     node.scrollLeft = 100
     node.dispatchEvent(new globalThis.Event('scroll', { bubbles: true }))
   })

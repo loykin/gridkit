@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { RowDragContext } from '@/features/reordering/RowDragContext'
+import { GRID_Z } from '@/core/stacking'
 
 interface SortableRowProps {
   row: { id: string }
@@ -26,7 +27,7 @@ export function SortableRow({ row, children }: SortableRowProps) {
           transition,
           opacity: isDragging ? 0.4 : 1,
           position: 'relative',
-          zIndex: isDragging ? 1 : 0,
+          zIndex: isDragging ? GRID_Z.rowDragging : GRID_Z.rowIdle,
         }}
       >
         {children}

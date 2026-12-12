@@ -7,6 +7,7 @@ import { useGridKitLabels } from '@/core/LabelsContext'
 import { Input } from '@/core/UIComponents'
 import type { TableViewConfig, TableWidthMode } from '@/types'
 import { colStyle } from './tableUtils'
+import { columnSegmentProps, segmentWidth, splitColumnSegments, type ColumnSegment } from './columnSegments'
 import { SelectFilterCell } from '@/features/filters/components/SelectFilterCell'
 import { MultiSelectFilterCell } from '@/features/filters/components/MultiSelectFilterCell'
 import { NumberFilterPopover } from '@/features/filters/components/NumberFilterPopover'
@@ -17,7 +18,7 @@ interface DataGridFilterRowProps<T extends object> extends Pick<TableViewConfig<
   table: Table<T>
   virtual: boolean
   tableWidthMode?: TableWidthMode
-  pinning?: boolean
+  stickySegments?: boolean
 }
 
 export function DataGridFilterRow<T extends object>({
@@ -26,21 +27,29 @@ export function DataGridFilterRow<T extends object>({
   virtual,
   bordered,
   tableWidthMode = 'spacer',
-  pinning = true,
+  stickySegments = true,
   customFilterComponents,
 }: DataGridFilterRowProps<T>) {
   const icons = useIcons()
   const labels = useGridKitLabels()
   const fillLast = tableWidthMode === 'fill-last'
 
-  return (
-    <div
-      role="row"
-      className={cn('gridkit-filter-row')}
-      style={{ width: '100%', height: '36px' }}
-    >
-      {visibleLeafColumns.map((col, colIdx) => {
-        const isLast = colIdx === visibleLeafColumns.length - 1
+  const segments = splitColumnSegments(visibleLeafColumns)
+
+  const renderSegment = (segment: ColumnSegment) => {
+    const columns = segments[segment]
+    if (segment !== 'center' && columns.length === 0) return null
+    return (
+      <div key={segment} {...columnSegmentProps(segment, segmentWidth(columns), stickySegments)}>
+        {columns.map((col, colIdx) => renderCell(col, colIdx === columns.length - 1))}
+        {segment === 'center' && !virtual && tableWidthMode === 'spacer' && (
+          <div role="columnheader" style={{ flex: 1, minWidth: 0, padding: 0 }} />
+        )}
+      </div>
+    )
+  }
+
+  const renderCell = (col: Column<T>, isLast: boolean) => {
         const fillLastStyle: CSSProperties = fillLast && isLast && !col.getIsPinned()
           ? { flex: 1, width: 'auto' }
           : {}
@@ -49,7 +58,7 @@ export function DataGridFilterRow<T extends object>({
         const filterValue = (col.getFilterValue() ?? '') as string
         const cellStyle: CSSProperties = virtual
           ? { display: 'flex', alignItems: 'center', width: col.getSize(), ...fillLastStyle }
-          : { ...colStyle(col, { pinning }), display: 'flex', alignItems: 'center', ...fillLastStyle }
+          : { ...colStyle(col), display: 'flex', alignItems: 'center', ...fillLastStyle }
 
         if (ft === false) {
           return (
@@ -117,13 +126,17 @@ export function DataGridFilterRow<T extends object>({
             )}
           </div>
         )
-      })}
-      {!virtual && tableWidthMode === 'spacer' && (
-        <div
-          role="columnheader"
-          style={{ flex: 1, minWidth: 0, padding: 0 }}
-        />
-      )}
+  }
+
+  return (
+    <div
+      role="row"
+      className={cn('gridkit-filter-row')}
+      style={{ display: 'flex', width: '100%', height: '36px' }}
+    >
+      {renderSegment('start')}
+      {renderSegment('center')}
+      {renderSegment('end')}
     </div>
   )
 }

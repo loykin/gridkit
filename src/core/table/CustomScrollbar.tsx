@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { GRID_Z } from '@/core/stacking'
 
 interface CustomScrollbarProps {
   scrollRef: React.RefObject<HTMLDivElement | null>
@@ -141,7 +142,9 @@ export function CustomScrollbar({
       ref={trackRef}
       onClick={handleTrackClick}
       className={cn('gridkit-scrollbar-track', !visible && 'hidden', className, trackClassName)}
-      style={isV ? { position: 'absolute', top: 0, right: 0, bottom: 0, width: resolvedSize, ...style } : { position: 'relative', flex: '0 0 auto', height: resolvedSize, ...style }}
+      style={isV
+        ? { position: 'absolute', top: 0, right: 0, bottom: 0, width: resolvedSize, zIndex: GRID_Z.scrollbar, ...style }
+        : { position: 'relative', flex: '0 0 auto', height: resolvedSize, zIndex: GRID_Z.scrollbar, ...style }}
     >
       <div
         className={cn('gridkit-scrollbar-thumb', thumbClassName)}

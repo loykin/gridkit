@@ -41,6 +41,7 @@
     "test": "vitest run",
     "test:consumer": "node scripts/verify-package-consumer.mjs",
     "test:e2e": "node --test e2e/*.test.mjs",
+    "test:pin-matrix": "node e2e/pin-matrix.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },

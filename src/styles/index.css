@@ -709,66 +709,31 @@
   background: var(--gridkit-header-background);
 }
 
-.gridkit-region-grid {
-  display: grid;
-  width: 100%;
-  min-width: 0;
+/* Pinned columns are sticky segments ([data-segment][data-sticky]) inside one horizontal scroller.
+   Geometry and stacking come from TS (columnSegments.ts); only paint lives here. Sticky segments
+   must be opaque because centre cells scroll beneath them. */
+.gridkit-header [data-segment][data-sticky] {
+  background: var(--gridkit-header-background);
 }
-
-.gridkit-region {
-  min-width: 0;
-  position: relative;
-}
-
-.gridkit-region--left {
-  grid-column: 1;
-  z-index: 2;
-}
-
-.gridkit-region--center {
-  grid-column: 2;
-  z-index: 1;
-}
-
-.gridkit-region--right {
-  grid-column: 3;
-  z-index: 2;
-}
-
-.gridkit-region--left {
-  box-shadow: 1px 0 0 0 var(--gridkit-border);
-}
-
-.gridkit-region--right {
-  box-shadow: -1px 0 0 0 var(--gridkit-border);
-}
-
-.gridkit-header .gridkit-region--left {
+.gridkit-header [data-segment="start"][data-sticky] {
   box-shadow: 1px 0 0 0 var(--gridkit-header-border);
 }
-
-.gridkit-header .gridkit-region--right {
+.gridkit-header [data-segment="end"][data-sticky] {
   box-shadow: -1px 0 0 0 var(--gridkit-header-border);
 }
 
-.gridkit-body-regions {
-  flex: 1;
-  min-height: 0;
+/* Opaque base under the row's (possibly translucent) hover tint. */
+.gridkit-row > [data-segment][data-sticky],
+.gridkit-fill-row > [data-segment][data-sticky] {
+  background: var(--gridkit-background);
 }
-
-.gridkit-body-regions .gridkit-region {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.gridkit-row > [data-segment="start"][data-sticky],
+.gridkit-fill-row > [data-segment="start"][data-sticky] {
+  box-shadow: 1px 0 0 0 var(--gridkit-border);
 }
-
-.gridkit-body-scroll--pinned {
-  overflow: hidden !important;
-  scrollbar-width: none;
-}
-
-.gridkit-body-scroll--pinned::-webkit-scrollbar {
-  display: none;
+.gridkit-row > [data-segment="end"][data-sticky],
+.gridkit-fill-row > [data-segment="end"][data-sticky] {
+  box-shadow: -1px 0 0 0 var(--gridkit-border);
 }
 
 .gridkit-header-row {
@@ -777,7 +742,6 @@
 }
 
 .gridkit-header-cell {
-  position: relative;
   display: flex;
   align-items: center;
   height: 100%;
@@ -815,6 +779,12 @@
 }
 .gridkit-header-cell[data-bordered="true"] { border-right: 1px solid var(--gridkit-header-border); }
 
+.gridkit-header-cell-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .gridkit-header-cell-content {
   display: flex;
   align-items: center;
@@ -835,7 +805,7 @@
   width: 100%;
   align-items: center;
   justify-content: center;
-  overflow: visible !important;
+  overflow: visible;
 }
 :where(.gridkit-theme-mui, .gridkit-theme-shadcn)
   .gridkit-cell[data-col-id="__select__"] {
@@ -870,7 +840,6 @@
   height: 100%;
   cursor: col-resize;
   touch-action: none;
-  z-index: 1;
 }
 .gridkit-resize-handle[data-side="left"] {
   left: 0;
@@ -953,7 +922,6 @@
 
 .gridkit-row {
   display: flex;
-  width: 100%;
   --_row-bg: var(--gridkit-background);
 }
 .gridkit-row:not([data-last="true"]) {
@@ -1003,14 +971,7 @@
   display: flex;
   width: 100%;
 }
-.gridkit-empty-cell {
-  flex: 1;
-}
 
-.gridkit-fill-row {
-  display: flex;
-  flex: 1;
-}
 .gridkit-fill-cell--bordered {
   border-right: 1px solid var(--gridkit-border);
 }
@@ -1043,8 +1004,6 @@
 
 .gridkit-scrollbar-track {
   background: var(--gridkit-scrollbar-track);
-  /* Above .gridkit-region--left/right (z-index: 2) */
-  z-index: 3;
 }
 
 .gridkit-scrollbar-thumb {
@@ -1146,12 +1105,10 @@
 /* ── Master-Detail row ──────────────────────────────────────────────────────── */
 .gridkit-detail-row {
   display: flex;
-  width: 100%;
   border-bottom: 1px solid var(--gridkit-border);
   background: color-mix(in oklab, var(--gridkit-muted) 30%, var(--gridkit-background));
 }
 .gridkit-detail-row > [role="gridcell"] {
-  flex: 1;
   padding: 12px 16px;
   font-size: 13px;
 }
@@ -1160,7 +1117,6 @@
 .gridkit-group-row {
   display: flex;
   align-items: stretch;
-  width: 100%;
   border-bottom: 1px solid var(--gridkit-border);
   background: color-mix(in oklab, var(--gridkit-muted) 40%, var(--gridkit-background));
   font-weight: 500;
@@ -1172,7 +1128,6 @@
   align-items: center;
   gap: 6px;
   padding: 0 8px;
-  flex: 1;
   min-height: 33px;
 }
 .gridkit-group-toggle {

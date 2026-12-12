@@ -1,5 +1,6 @@
 import type React from 'react'
 import type { Header } from '@/core/engine/tanstack/gridKitTable'
+import { GRID_Z } from '@/core/stacking'
 
 interface ColumnResizeHandleProps<T extends object> {
   header: Header<T, unknown>
@@ -62,6 +63,7 @@ export function ColumnResizeHandle<T extends object>({
       onClick={(e) => e.stopPropagation()}
       data-side={resizeFromLeft ? 'left' : 'right'}
       className="gridkit-resize-handle"
+      style={{ zIndex: GRID_Z.resizeHandle }}
     >
       <div
         data-resizing={header.column.getIsResizing() ? 'true' : undefined}

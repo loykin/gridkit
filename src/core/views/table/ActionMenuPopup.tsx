@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { GRID_Z } from '@/core/stacking'
 
 interface ActionMenuPopupProps {
   anchor: HTMLElement
@@ -54,7 +55,7 @@ export function ActionMenuPopup({ anchor, onClose, children }: ActionMenuPopupPr
       ref={popupRef}
       role="menu"
       className="gridkit-action-menu"
-      style={{ position: 'fixed', zIndex: 50, outline: 'none', ...pos }}
+      style={{ position: 'fixed', zIndex: GRID_Z.portal, outline: 'none', ...pos }}
     >
       {children}
     </div>,

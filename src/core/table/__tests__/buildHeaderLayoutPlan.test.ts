@@ -6,6 +6,8 @@ interface Row {
   a: string
   b: string
   c: string
+  d: string
+  e: string
 }
 
 function column(id: keyof Row, size: number, pin: false | 'left' | 'right' = false, startOffset = 0) {
@@ -204,5 +206,51 @@ describe('buildHeaderLayoutPlan', () => {
       left: 80,
       width: 260,
     })
+  })
+
+  it('positions cells relative to their column segment', () => {
+    const a = column('a', 80, 'left')
+    const b = column('b', 120, 'left')
+    const c = column('c', 140)
+    const d = column('d', 60)
+    const e = column('e', 100, 'right')
+    const leaves = [a, b, c, d, e].map((col) => header({ id: col.id, depth: 0, col }))
+    const plan = buildHeaderLayoutPlan({
+      headerGroups: [{ id: '0', headers: leaves }] as unknown as HeaderGroup<Row>[],
+      visibleLeafColumns: [a, b, c, d, e],
+      layout: 'padded',
+      rowHeight: 36,
+    })
+
+    expect(plan.width).toBe(500)
+    expect(plan.segmentWidths).toEqual({ start: 200, center: 200, end: 100 })
+    const at = (id: string) => plan.cells.find((cell) => cell.id === id)
+    expect(at('a')).toMatchObject({ segment: 'start', left: 0, pin: 'left' })
+    expect(at('b')).toMatchObject({ segment: 'start', left: 80, pin: 'left' })
+    expect(at('c')).toMatchObject({ segment: 'center', left: 0, pin: false })
+    expect(at('d')).toMatchObject({ segment: 'center', left: 140, pin: false })
+    expect(at('e')).toMatchObject({ segment: 'end', left: 0, pin: 'right' })
+  })
+
+  it('splits a group header that crosses a pin boundary into one cell per segment', () => {
+    const a = column('a', 80, 'left')
+    const b = column('b', 120)
+    const aLeaf = header({ id: 'a', depth: 1, col: a })
+    const bLeaf = header({ id: 'b', depth: 1, col: b })
+    const group = header({ id: 'group', depth: 0, col: a, colSpan: 2, subHeaders: [aLeaf, bLeaf] })
+    const plan = buildHeaderLayoutPlan({
+      headerGroups: [
+        { id: '0', headers: [group] },
+        { id: '1', headers: [aLeaf, bLeaf] },
+      ] as unknown as HeaderGroup<Row>[],
+      visibleLeafColumns: [a, b],
+      layout: 'padded',
+      rowHeight: 36,
+    })
+
+    const groupCells = plan.cells.filter((cell) => cell.header.id === 'group')
+    expect(groupCells).toHaveLength(2)
+    expect(groupCells[0]).toMatchObject({ segment: 'start', left: 0, width: 80, colSpan: 1 })
+    expect(groupCells[1]).toMatchObject({ segment: 'center', left: 0, width: 120, colSpan: 1 })
   })
 })

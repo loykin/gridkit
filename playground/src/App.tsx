@@ -46,6 +46,7 @@ import { GroupingTab } from './tabs/GroupingTab'
 import { StatePersistenceTab } from './tabs/StatePersistenceTab'
 import { UIAdaptersTab } from './tabs/UIAdaptersTab'
 import { THEMES, type Theme } from './themes'
+import { PinMatrixHarness } from './harness/PinMatrixHarness'
 import { PlaygroundContext } from './PlaygroundContext'
 
 // ── Tab registry ──────────────────────────────────────────────────────────────
@@ -351,6 +352,7 @@ function PlaygroundApp() {
 export default function App() {
   return (
     <Routes>
+      <Route path="/__pin-matrix" element={<PinMatrixHarness />} />
       <Route path="/:tabId" element={<PlaygroundApp />} />
       <Route path="/" element={<Navigate to="/showcase" replace />} />
       <Route path="*" element={<Navigate to="/showcase" replace />} />

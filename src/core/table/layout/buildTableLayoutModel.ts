@@ -1,13 +1,31 @@
 import type { Column } from '@/core/engine/tanstack/gridKitTable'
 import type { TableWidthMode } from '@/types'
-import { getColumnsWidth, splitVisibleColumnsByPin } from '@/core/table/tableUtils'
+import { segmentWidth, splitColumnSegments } from '@/core/table/columnSegments'
 import type { TableLayoutModel } from './tableLayoutTypes'
+
+/** Centre width that must stay visible beside sticky pinned columns (capped at the centre's own width). */
+export const MIN_CENTER_VIEWPORT = 64
+
+const V_SCROLLBAR_GUTTER = 8
 
 export interface BuildTableLayoutModelInput<T extends object> {
   visibleLeafColumns: Column<T>[]
   tableWidthMode: TableWidthMode
   enableColumnReordering: boolean
   hasVScroll: boolean
+  /** clientWidth of the body scroller; undefined before the first measurement. */
+  viewportWidth?: number
+  /** Overrides the fit decision (held while a column resize is in progress). */
+  pinnedSticky?: boolean
+}
+
+export function pinnedColumnsFit(
+  widths: { start: number; center: number; end: number },
+  viewportWidth: number | undefined,
+) {
+  const pinned = widths.start + widths.end
+  if (pinned === 0 || viewportWidth == null || viewportWidth <= 0) return true
+  return pinned + Math.min(widths.center, MIN_CENTER_VIEWPORT) <= viewportWidth
 }
 
 export function buildTableLayoutModel<T extends object>({
@@ -15,46 +33,33 @@ export function buildTableLayoutModel<T extends object>({
   tableWidthMode,
   enableColumnReordering,
   hasVScroll,
+  viewportWidth,
+  pinnedSticky: pinnedStickyOverride,
 }: BuildTableLayoutModelInput<T>): TableLayoutModel<T> {
-  const columns = splitVisibleColumnsByPin(visibleLeafColumns)
-  const leftWidth = getColumnsWidth(columns.left)
-  const centerWidth = getColumnsWidth(columns.center)
-  const rightWidth = getColumnsWidth(columns.right)
+  const segments = splitColumnSegments(visibleLeafColumns)
+  const segmentWidths = {
+    start: segmentWidth(segments.start),
+    center: segmentWidth(segments.center),
+    end: segmentWidth(segments.end),
+  }
+  const pinnedSticky = pinnedStickyOverride ?? pinnedColumnsFit(segmentWidths, viewportWidth)
+  const gutter = hasVScroll ? V_SCROLLBAR_GUTTER : 0
 
   return {
-    regions: {
-      left: {
-        id: 'left',
-        columns: columns.left,
-        width: leftWidth,
-        tableWidthMode: 'independent',
-        reorderEnabled: false,
-        measureRows: false,
-      },
-      center: {
-        id: 'center',
-        columns: columns.center,
-        width: centerWidth,
-        tableWidthMode,
-        reorderEnabled: enableColumnReordering,
-        measureRows: true,
-      },
-      right: {
-        id: 'right',
-        columns: columns.right,
-        width: rightWidth,
-        tableWidthMode: 'independent',
-        reorderEnabled: false,
-        measureRows: false,
-      },
-    },
-    gridTemplateColumns: `${leftWidth}px minmax(0, 1fr) ${rightWidth}px`,
-    hasLeftRegion: leftWidth > 0,
-    hasRightRegion: rightWidth > 0,
-    centerWidth,
-    horizontalScrollbarStyle: {
-      marginLeft: leftWidth,
-      marginRight: rightWidth + (hasVScroll ? 8 : 0),
-    },
+    columns: [...segments.start, ...segments.center, ...segments.end],
+    segments,
+    segmentWidths,
+    totalWidth: segmentWidths.start + segmentWidths.center + segmentWidths.end,
+    tableWidthMode,
+    reorderEnabled: enableColumnReordering,
+    pinnedSticky,
+    viewportWidth,
+    // The horizontal scrollbar sits under the centre while pinned segments stick.
+    horizontalScrollbarStyle: pinnedSticky
+      ? { marginLeft: segmentWidths.start, marginRight: segmentWidths.end + gutter }
+      : { marginLeft: 0, marginRight: gutter },
+    scrollPadding: pinnedSticky
+      ? { left: segmentWidths.start, right: segmentWidths.end }
+      : { left: 0, right: 0 },
   }
 }

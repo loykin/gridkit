@@ -1,38 +1,29 @@
 import type React from 'react'
 import type { Column } from '@/core/engine/tanstack/gridKitTable'
 import type { TableWidthMode } from '@/types'
+import type { ColumnSegment, ColumnSegments } from '@/core/table/columnSegments'
 
-export interface CenterColumnRegionModel<T extends object> {
-  id: 'center'
-  columns: Column<T>[]
-  width: number
-  tableWidthMode: TableWidthMode
-  reorderEnabled: boolean
-  measureRows: true
-}
-
-export interface PinnedColumnRegionModel<T extends object> {
-  id: 'left' | 'right'
-  columns: Column<T>[]
-  width: number
-  tableWidthMode: 'independent'
-  reorderEnabled: false
-  measureRows: false
-}
-
-export type ColumnRegionModel<T extends object> =
-  | CenterColumnRegionModel<T>
-  | PinnedColumnRegionModel<T>
-
+/**
+ * One horizontal scroller holds header and body rows laid out as [start][center][end]
+ * (docs/design/sticky-pinning.md §4).
+ */
 export interface TableLayoutModel<T extends object> {
-  regions: {
-    left: PinnedColumnRegionModel<T>
-    center: CenterColumnRegionModel<T>
-    right: PinnedColumnRegionModel<T>
-  }
-  gridTemplateColumns: string
-  hasLeftRegion: boolean
-  hasRightRegion: boolean
-  centerWidth: number
+  /** Visible leaf columns in render order: start, center, end. */
+  columns: Column<T>[]
+  segments: ColumnSegments<T>
+  segmentWidths: Record<ColumnSegment, number>
+  totalWidth: number
+  tableWidthMode: TableWidthMode
+  /** Only centre columns reorder; pinned columns keep their place. */
+  reorderEnabled: boolean
+  /**
+   * Whether start/end segments stick. False when the pinned columns do not fit the viewport: they
+   * then scroll like any other column, so every column stays reachable. Pinning state is unchanged.
+   */
+  pinnedSticky: boolean
   horizontalScrollbarStyle: React.CSSProperties
+  /** clientWidth of the body scroller; full-width rows (empty, group, detail) stick to it. */
+  viewportWidth?: number
+  /** Keeps keyboard-focused / scrolled-into-view centre cells clear of the sticky segments. */
+  scrollPadding: { left: number; right: number }
 }

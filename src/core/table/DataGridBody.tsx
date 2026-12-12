@@ -1,15 +1,18 @@
 import React, { useContext } from 'react'
-import type { Column, Row, Table } from '@/core/engine/tanstack/gridKitTable'
+import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
 import { useIcons } from '@/core/IconsContext'
 import { useGridKitLabels } from '@/core/LabelsContext'
-import type { DataGridClassNames, DataGridStyles, TableViewConfig, TableWidthMode } from '@/types'
+import type { DataGridClassNames, DataGridStyles, TableViewConfig } from '@/types'
 import type { GridFocusCell } from '@/core/hooks/useGridKeyboardNavigation'
 import { RowWrapperContext } from '@/features/reordering/RowWrapperContext'
 import { useDetailRow } from '@/features/expanding/DetailRowContext'
 import { colStyle } from './tableUtils'
 import { DataGridBodyRow } from './DataGridBodyRow'
+import { RowSegments } from './RowSegments'
+import { fullWidthCellStyle } from './columnSegments'
+import type { TableLayoutModel } from './layout/tableLayoutTypes'
 
 interface DataGridBodyProps<T extends object>
   extends Pick<
@@ -18,12 +21,9 @@ interface DataGridBodyProps<T extends object>
   > {
   rows: Row<T>[]
   table: Table<T>
-  visibleLeafColumns: Column<T>[]
+  layout: TableLayoutModel<T>
   rowVirtualizer?: Virtualizer<HTMLDivElement, Element>
   onActionTrigger?: (row: T, el: HTMLElement) => void
-  tableWidthMode?: TableWidthMode
-  pinning?: boolean
-  measureRows?: boolean
   classNames?: DataGridClassNames
   styles?: DataGridStyles
   focusedCell?: GridFocusCell
@@ -36,7 +36,7 @@ interface DataGridBodyProps<T extends object>
 export function DataGridBody<T extends object>({
   rows,
   table,
-  visibleLeafColumns,
+  layout,
   rowVirtualizer,
   isLoading,
   emptyMessage,
@@ -46,9 +46,6 @@ export function DataGridBody<T extends object>({
   bordered,
   rowHeight,
   onActionTrigger,
-  tableWidthMode = 'spacer',
-  pinning = true,
-  measureRows = true,
   renderDetailRow,
   renderGroupRow,
   classNames,
@@ -59,17 +56,12 @@ export function DataGridBody<T extends object>({
   onCellKeyDown,
   onCellFocus,
 }: DataGridBodyProps<T>) {
-  const showSpacer = tableWidthMode === 'spacer'
-  const fillLast = tableWidthMode === 'fill-last'
+  const showSpacer = layout.tableWidthMode === 'spacer'
   const RowWrapper = useContext(RowWrapperContext)
   const virtual = !!rowVirtualizer
   const detailRowCtx = useDetailRow()
   const icons = useIcons()
   const labels = useGridKitLabels()
-  const visibleColumnIds = React.useMemo(
-    () => new Set(visibleLeafColumns.map((column) => column.id)),
-    [visibleLeafColumns],
-  )
 
   if (isLoading) {
     return (
@@ -82,10 +74,10 @@ export function DataGridBody<T extends object>({
             data-last={i === 5 ? 'true' : undefined}
             style={{ minHeight: rowHeight }}
           >
-            {visibleLeafColumns.map((col, colIdx) => {
-              const isLast = colIdx === visibleLeafColumns.length - 1
-              const isFillCell = fillLast && isLast && !col.getIsPinned()
-              return (
+            <RowSegments
+              layout={layout}
+              showSpacer={showSpacer}
+              renderCell={(col, { isLast, isFillCell }) => (
                 <div
                   role="gridcell"
                   key={col.id}
@@ -93,15 +85,14 @@ export function DataGridBody<T extends object>({
                   data-last-col={isLast ? 'true' : undefined}
                   className={cn('gridkit-loading-cell', bordered && 'gridkit-loading-cell--bordered')}
                   style={{
-                    ...colStyle(col, { pinning }),
+                    ...colStyle(col),
                     ...(isFillCell && { flex: 1, width: 'auto' }),
                   }}
                 >
                   <div className="gridkit-loading-pulse" />
                 </div>
-              )
-            })}
-            {showSpacer && <div role="gridcell" style={{ flex: 1, minWidth: 0, padding: 0 }} />}
+              )}
+            />
           </div>
         ))}
       </div>
@@ -112,7 +103,7 @@ export function DataGridBody<T extends object>({
     return (
       <div role="rowgroup" style={{ display: 'block' }}>
         <div role="row" className="gridkit-empty-row">
-          <div role="gridcell" className="gridkit-empty-cell">
+          <div role="gridcell" className="gridkit-empty-cell" style={fullWidthCellStyle(layout.viewportWidth)}>
             <div className={cn('gridkit-empty', classNames?.empty)} style={styles?.empty}>{emptyContent ?? emptyMessage}</div>
           </div>
         </div>
@@ -137,7 +128,7 @@ export function DataGridBody<T extends object>({
           transform: `translateY(${vRow.start}px)`,
         },
         dataIndex: vRow.index,
-        measureRef: measureRows ? rowVirtualizer!.measureElement : undefined,
+        measureRef: rowVirtualizer!.measureElement,
       }))
     : rows.map((row, index) => ({
         row,
@@ -170,7 +161,7 @@ export function DataGridBody<T extends object>({
                 ref={measureRef ? (el) => measureRef(el) : undefined}
                 data-index={dataIndex}
               >
-                <div role="gridcell" className="gridkit-group-cell">
+                <div role="gridcell" className="gridkit-group-cell" style={fullWidthCellStyle(layout.viewportWidth)}>
                   <button
                     className="gridkit-group-toggle"
                     onClick={row.getToggleExpandedHandler()}
@@ -181,7 +172,6 @@ export function DataGridBody<T extends object>({
                   </button>
                   {renderGroupRowLabel(row)}
                 </div>
-                {showSpacer && <div role="gridcell" style={{ flex: 1, minWidth: 0, padding: 0 }} />}
               </div>
             )
           }
@@ -189,7 +179,7 @@ export function DataGridBody<T extends object>({
           const isDetailExpanded = renderDetailRow && detailRowCtx?.expandedRows.has(row.id)
           const detailPanel = isDetailExpanded ? (
             <div role="row" className="gridkit-detail-row">
-              <div role="gridcell" style={{ width: '100%' }}>
+              <div role="gridcell" style={fullWidthCellStyle(layout.viewportWidth)}>
                 {renderDetailRow(row)}
               </div>
             </div>
@@ -207,14 +197,12 @@ export function DataGridBody<T extends object>({
                 <DataGridBodyRow
                   row={row}
                   table={table}
+                  layout={layout}
                   onRowClick={onRowClick}
                   rowCursor={rowCursor}
                   bordered={bordered}
                   rowHeight={rowHeight}
                   showSpacer={showSpacer}
-                  fillLast={fillLast}
-                  visibleColumnIds={visibleColumnIds}
-                  pinning={pinning}
                   onActionTrigger={onActionTrigger}
                   isLastRow={index === rows.length - 1}
                   classNames={classNames}
@@ -236,14 +224,12 @@ export function DataGridBody<T extends object>({
               <DataGridBodyRow
                 row={row}
                 table={table}
+                layout={layout}
                 onRowClick={onRowClick}
                 rowCursor={rowCursor}
                 bordered={bordered}
                 rowHeight={rowHeight}
                 showSpacer={showSpacer}
-                fillLast={fillLast}
-                visibleColumnIds={visibleColumnIds}
-                pinning={pinning}
                 onActionTrigger={onActionTrigger}
                 isLastRow={index === rows.length - 1}
                 classNames={classNames}
@@ -279,26 +265,27 @@ export function DataGridBody<T extends object>({
       <div
         className="gridkit-fill-row"
         style={{
+          display: 'flex',
+          flex: 1,
           background:
             'linear-gradient(to bottom, var(--gridkit-border) 0px, var(--gridkit-border) 1px, transparent 1px)',
         }}
       >
-        {visibleLeafColumns.map((col, colIdx) => {
-          const isLast = colIdx === visibleLeafColumns.length - 1
-          const isFillCell = fillLast && isLast && !col.getIsPinned()
-          return (
+        <RowSegments
+          layout={layout}
+          showSpacer={showSpacer}
+          renderCell={(col, { isLast, isFillCell }) => (
             <div
               key={col.id}
               data-last-col={isLast ? 'true' : undefined}
               className={cn(bordered && 'gridkit-fill-cell--bordered')}
               style={{
-                ...colStyle(col, { pinning }),
+                ...colStyle(col),
                 ...(isFillCell && { flex: 1, width: 'auto' }),
               }}
             />
-          )
-        })}
-        {showSpacer && <div style={{ flex: 1, minWidth: 0 }} />}
+          )}
+        />
       </div>
     </>
   )

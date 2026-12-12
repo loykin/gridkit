@@ -41,10 +41,26 @@ jobs:
         run: pnpm test
 
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: E2E tests
         run: pnpm test:e2e
+
+      # Pinned-column layout invariants (docs/design/sticky-pinning.md). Runs after test:e2e, not
+      # alongside it: both start a Vite dev server for the playground.
+      - name: Pin matrix (Chromium)
+        run: pnpm test:pin-matrix --browser chromium --concurrency 4 --check 1
+
+      - name: Pin matrix (WebKit)
+        run: pnpm test:pin-matrix --browser webkit --concurrency 4 --check 1
+
+      - name: Upload pin matrix reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pin-matrix
+          path: test-results/pin-matrix.*.json
+          if-no-files-found: ignore
 
       - name: Build
         run: pnpm build

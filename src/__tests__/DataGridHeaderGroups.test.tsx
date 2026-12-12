@@ -261,10 +261,13 @@ describe('DataGrid header groups', () => {
     const filterRows = container.querySelectorAll('.gridkit-filter-row')
     const idHeader = screen.getByRole('columnheader', { name: /ID/ })
 
-    expect(headerRows).toHaveLength(3)
+    // One row spans all columns; pinned columns are sticky segments inside it.
+    expect(headerRows).toHaveLength(1)
     headerRows.forEach((row) => expect(row).toHaveStyle({ height: '64px' }))
-    expect(filterRows).toHaveLength(3)
+    expect(headerRows[0]!.querySelectorAll(':scope > [data-segment]')).toHaveLength(3)
+    expect(filterRows).toHaveLength(1)
     filterRows.forEach((row) => expect(row).toHaveStyle({ height: '36px' }))
+    expect(filterRows[0]!.querySelectorAll(':scope > [data-segment]')).toHaveLength(3)
     expect(idHeader).toHaveAttribute('data-pinned', 'left')
     expect(idHeader).toHaveStyle({ top: '0px', height: '64px' })
   })

@@ -10,7 +10,7 @@ import { HeaderFilterControl } from '@/features/filters/components/HeaderFilterC
 import { ColumnPinControl } from '@/features/pinning/ColumnPinControl'
 import { ColumnMenuButton } from '@/features/menu/ColumnMenuButton'
 import { ColumnResizeHandle } from '@/features/resizing/ColumnResizeHandle'
-import { colStyle } from './tableUtils'
+import { GRID_Z } from '@/core/stacking'
 
 interface HeaderCellContentProps<T extends object> {
   header: Header<T, unknown>
@@ -45,7 +45,7 @@ export function DataGridHeaderCellContent<T extends object>({
         data-reorder-handle={dragHandleProps ? 'true' : undefined}
         {...dragHandleProps}
       >
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span className="gridkit-header-cell-label">
           {header.isPlaceholder
             ? null
             : flexRender(header.column.columnDef.header, header.getContext())}
@@ -87,77 +87,45 @@ function getAriaSort<T extends object>(header: Header<T, unknown>) {
 }
 
 function getHeaderCellStyle<T extends object>({
-  header,
   layoutCell,
-  virtual,
   isFillLast,
   transform,
   transition,
   isDragging,
 }: {
-  header: Header<T, unknown>
-  layoutCell?: HeaderLayoutCell<T>
-  virtual: boolean
+  layoutCell: HeaderLayoutCell<T>
   isFillLast: boolean
   transform?: string
   transition?: string
   isDragging?: boolean
 }): React.CSSProperties {
-  const motionStyle: React.CSSProperties = {
-    ...(transform && { transform }),
-    ...(transition && { transition }),
-    ...(isDragging !== undefined && { opacity: isDragging ? 0.5 : 1 }),
-    ...(isDragging && { zIndex: 2 }),
-  }
-
-  if (layoutCell) {
-    const stretch = isFillLast && !layoutCell.pin
-
-    return {
-      position: 'absolute',
-      top: layoutCell.top,
-      left: layoutCell.pin === 'right' ? undefined : layoutCell.left,
-      right: layoutCell.pin === 'right' ? layoutCell.right : (stretch ? 0 : undefined),
-      width: stretch ? undefined : layoutCell.width,
-      minWidth: stretch ? layoutCell.width : undefined,
-      height: layoutCell.height,
-      display: 'flex',
-      alignItems: 'center',
-      overflow: 'hidden',
-      zIndex: layoutCell.zIndex,
-      ...motionStyle,
-    }
-  }
-
-  if (virtual) {
-    return {
-      display: 'flex',
-      alignItems: 'center',
-      width: isFillLast ? undefined : header.getSize(),
-      ...(isFillLast && { flex: 1, minWidth: header.getSize() }),
-      ...motionStyle,
-    }
-  }
+  // Positioned inside its own column segment (DataGridHeaderLayout); fill-last stretches to the
+  // centre segment's right edge.
+  const stretch = isFillLast && !layoutCell.pin
 
   return {
-    ...colStyle(header.column),
-    width: isFillLast ? 'auto' : header.getSize(),
-    flexShrink: 0,
+    position: 'absolute',
+    top: layoutCell.top,
+    left: layoutCell.left,
+    right: stretch ? 0 : undefined,
+    width: stretch ? undefined : layoutCell.width,
+    minWidth: stretch ? layoutCell.width : undefined,
+    height: layoutCell.height,
     display: 'flex',
     alignItems: 'center',
     overflow: 'hidden',
-    ...(isFillLast && { flex: 1, width: 'auto' }),
-    ...motionStyle,
+    zIndex: isDragging ? GRID_Z.headerCellDragging : GRID_Z.headerCell,
+    ...(transform && { transform }),
+    ...(transition && { transition }),
+    ...(isDragging !== undefined && { opacity: isDragging ? 0.5 : 1 }),
   }
 }
 
 export interface HeaderCellFrameProps<T extends object> extends HeaderCellContentProps<T> {
-  virtual: boolean
-  layoutCell?: HeaderLayoutCell<T>
+  layoutCell: HeaderLayoutCell<T>
   bordered?: boolean
   tableWidthMode?: TableWidthMode
   isLast: boolean
-  edge: 'left-edge' | 'right-edge' | false
   classNames?: DataGridClassNames
   styles?: import('@/types').DataGridStyles
   setNodeRef?: (node: HTMLElement | null) => void
@@ -170,12 +138,10 @@ export interface HeaderCellFrameProps<T extends object> extends HeaderCellConten
 export function DataGridHeaderCellFrame<T extends object>({
   header,
   table,
-  virtual,
   layoutCell,
   bordered,
   tableWidthMode = 'spacer',
   isLast,
-  edge,
   classNames,
   styles,
   setNodeRef,
@@ -192,12 +158,8 @@ export function DataGridHeaderCellFrame<T extends object>({
   dragHandleProps,
 }: HeaderCellFrameProps<T>) {
   const isFillLast = tableWidthMode === 'fill-last' && isLast
-  const isLeafHeader = layoutCell?.isLeafHeader ?? (header.subHeaders.length === 0 && !header.isPlaceholder)
+  const { isLeafHeader, colSpan, rowSpan, isPlaceholder, pin } = layoutCell
   const canSort = isLeafHeader && header.column.getCanSort()
-  const colSpan = layoutCell?.colSpan ?? header.colSpan
-  const rowSpan = layoutCell?.rowSpan ?? 1
-  const isPlaceholder = layoutCell?.isPlaceholder ?? header.isPlaceholder
-  const pin = layoutCell?.pin ?? (edge === 'left-edge' ? 'left' : edge === 'right-edge' ? 'right' : false)
   const meta = header.column.columnDef.meta
   const align = meta?.headerAlign ?? meta?.align
 
@@ -220,9 +182,7 @@ export function DataGridHeaderCellFrame<T extends object>({
       data-bordered={bordered ? 'true' : undefined}
       className={cn('gridkit-header-cell', classNames?.headerCell)}
       style={{ ...getHeaderCellStyle({
-        header,
         layoutCell,
-        virtual,
         isFillLast,
         transform,
         transition,
@@ -246,20 +206,10 @@ export function DataGridHeaderCellFrame<T extends object>({
   )
 }
 
-interface DataGridHeaderCellProps<T extends object> extends HeaderCellContentProps<T> {
-  virtual: boolean
-  bordered?: boolean
-  tableWidthMode?: TableWidthMode
-  isLast: boolean
-  edge: 'left-edge' | 'right-edge' | false
-  classNames?: DataGridClassNames
-}
-
-export function DataGridHeaderCell<T extends object>(props: DataGridHeaderCellProps<T>) {
-  return <DataGridHeaderCellFrame {...props} />
-}
-
-interface SortableDataGridHeaderCellProps<T extends object> extends DataGridHeaderCellProps<T> {
+type SortableDataGridHeaderCellProps<T extends object> = Omit<
+  HeaderCellFrameProps<T>,
+  'setNodeRef' | 'transform' | 'transition' | 'isDragging' | 'dragHandleProps'
+> & {
   disabled: boolean
 }
 

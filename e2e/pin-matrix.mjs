@@ -1,0 +1,562 @@
+// Pinned-column invariant matrix.
+//
+// Drives playground/src/harness/PinMatrixHarness.tsx through every axis combination and
+// checks layout invariants that must hold regardless of how pinning is implemented
+// (split regions or a single sticky scroller). It is a runner, not a node:test file: it starts its
+// own Vite server, which cannot run alongside the one `pnpm test:e2e` starts (Vite's project lock).
+//
+//   node e2e/pin-matrix.mjs [--out test-results/pin-matrix.<browser>.json] [--only core|features|interactions]
+//                           [--browser chromium|webkit|firefox] [--concurrency 4] [--check 1]
+//                           [--connect ws://127.0.0.1:3000/]
+//
+// --connect drives a remote browser (e.g. `playwright run-server` in the official Docker image, for
+// hosts where a browser build cannot launch). The remote browser reaches this machine's dev server
+// through Playwright's exposeNetwork, so nothing is exposed beyond loopback.
+//
+// --check 1 is the acceptance gate (CI): exit 1 if any gated invariant fails in any case, if a case
+// errors, or if the matrix is incomplete. REPORT_ONLY invariants are pre-existing problems tracked
+// separately (docs/design/sticky-pinning.md §6); their counts depend on fonts, so they are printed,
+// not gated.
+
+/* global document, requestAnimationFrame, Event, URLSearchParams, console */
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { chromium, firefox, webkit } from 'playwright'
+
+const args = new Map()
+for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i].replace(/^--/, ''), process.argv[i + 1])
+
+const ONLY = args.get('only')
+const BROWSER = args.get('browser') ?? 'chromium'
+const OUT = args.get('out') ?? `test-results/pin-matrix.${BROWSER}.json`
+const CONCURRENCY = Number(args.get('concurrency') ?? 4)
+const FILTER = args.get('filter')
+const EXECUTABLE = args.get('executable')
+const CHECK = args.get('check') === '1'
+const CONNECT = args.get('connect')
+const REPORT_ONLY = new Set(['I11-nowrap-single-line', 'I10-keyboard-focus-visible'])
+const EXPECTED_CASES = 560
+const PORT = 5179
+const BASE_URL = `http://127.0.0.1:${PORT}`
+const TOL = 1.5
+
+// ── Matrix ──────────────────────────────────────────────────────────────────
+
+const PINS = ['none', 'l1', 'l2', 'r1', 'r2', 'lr', 'all', 'wide']
+const LAYOUTS = ['auto', 'fixed', 'fill-container', 'fill-parent']
+const WIDTHS = ['spacer', 'fill-last', 'independent']
+const CONTENTS = ['plain', 'wrap-center', 'wrap-pinned', 'wrap-both']
+const FEATURES = [
+  'empty', 'loading', 'detail', 'grouping', 'tree', 'drag', 'selection', 'edit', 'keyboard',
+  'header-padded', 'header-span', 'reorder', 'filters', 'bordered', 'overflow', 'actions', 'infinity',
+]
+
+function buildCases() {
+  const cases = []
+  if (!ONLY || ONLY === 'core') {
+    for (const pin of PINS) for (const layout of LAYOUTS) for (const width of WIDTHS) for (const content of CONTENTS) {
+      cases.push({ group: 'core', pin, layout, width, content, narrow: '0', feature: 'none', theme: 'default' })
+    }
+    for (const pin of ['none', 'l1', 'r1', 'lr']) for (const width of WIDTHS) {
+      cases.push({ group: 'core', pin, layout: 'fixed', width, content: 'plain', narrow: '1', feature: 'none', theme: 'default' })
+    }
+  }
+  if (!ONLY || ONLY === 'features') {
+    for (const feature of FEATURES) for (const pin of ['none', 'l2', 'r1', 'lr']) for (const layout of ['auto', 'fixed']) {
+      cases.push({ group: 'features', pin, layout, width: 'spacer', content: 'wrap-center', narrow: '0', feature, theme: 'default' })
+    }
+    for (const feature of ['none', 'selection', 'detail', 'empty']) for (const pin of ['none', 'lr']) {
+      cases.push({ group: 'features', pin, layout: 'fixed', width: 'spacer', content: 'wrap-center', narrow: '0', feature, theme: 'mui' })
+    }
+  }
+  if (!ONLY || ONLY === 'interactions') {
+    for (const pin of ['none', 'l2', 'r1', 'lr']) {
+      cases.push({ group: 'interactions', kind: 'keyboard', pin, layout: 'fixed', width: 'spacer', content: 'plain', narrow: '0', feature: 'keyboard', theme: 'default' })
+      cases.push({ group: 'interactions', kind: 'drag', pin, layout: 'auto', width: 'spacer', content: 'wrap-center', narrow: '0', feature: 'drag', theme: 'default' })
+      cases.push({ group: 'interactions', kind: 'resize', pin, layout: 'fixed', width: 'spacer', content: 'plain', narrow: '0', feature: 'none', theme: 'default' })
+      cases.push({ group: 'interactions', kind: 'hover', pin, layout: 'fixed', width: 'spacer', content: 'plain', narrow: '0', feature: 'none', theme: 'default' })
+      cases.push({ group: 'interactions', kind: 'detail-expand', pin, layout: 'fixed', width: 'spacer', content: 'plain', narrow: '0', feature: 'detail', theme: 'default' })
+    }
+  }
+  return cases
+}
+
+const caseUrl = (c) => {
+  const q = new URLSearchParams({ pin: c.pin, layout: c.layout, width: c.width, content: c.content, narrow: c.narrow, feature: c.feature, theme: c.theme })
+  return `${BASE_URL}/__pin-matrix?${q}`
+}
+const caseId = (c) => [c.group, c.kind, c.pin, c.layout, c.width, c.content, c.narrow === '1' ? 'narrow' : null, c.feature, c.theme]
+  .filter((v) => v && v !== 'none' && v !== 'default' && v !== '0').join('/')
+
+// ── In-page geometry snapshot (structure-agnostic) ──────────────────────────
+
+function snapshot() {
+  const root = document.querySelector('[data-testid="pin-matrix"]')
+  const wrapper = root.querySelector('.gridkit-body-wrapper')
+  const header = root.querySelector('.gridkit-header')
+  const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } }
+  const scrollers = [...wrapper.querySelectorAll('*')].filter((el) => {
+    const s = getComputedStyle(el)
+    return (s.overflowX === 'auto' || s.overflowX === 'scroll') && el.clientWidth > 0
+  })
+  const scroller = scrollers[0] ?? null
+  const view = box(wrapper)
+  const clip = scroller ? box(scroller) : view
+
+  const cells = [...wrapper.querySelectorAll('[role="gridcell"][data-col-id]')].map((el) => ({
+    col: el.getAttribute('data-col-id'),
+    pinned: el.getAttribute('data-pinned'),
+    ...box(el),
+  }))
+  const headers = header
+    ? [...header.querySelectorAll('[role="columnheader"][data-col-id]')].map((el) => ({ col: el.getAttribute('data-col-id'), pinned: el.getAttribute('data-pinned'), ...box(el) }))
+    : []
+
+  // Opaque-cover check: a pinned cell that geometrically overlaps a non-pinned cell must have
+  // an opaque background on itself or on a wrapper that does not also contain the covered cell.
+  const alpha = (c) => {
+    if (!c || c === 'transparent') return 0
+    const m = c.match(/rgba?\(([^)]+)\)/)
+    if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean); return p.length >= 4 ? Number(p[3]) : 1 }
+    const m2 = c.match(/\/\s*([\d.]+%?)\s*\)/)
+    if (m2) return m2[1].endsWith('%') ? Number(m2[1].slice(0, -1)) / 100 : Number(m2[1])
+    return 1
+  }
+  const cellEls = [...wrapper.querySelectorAll('[role="gridcell"][data-col-id]')]
+  const pinnedEls = cellEls.filter((el) => el.getAttribute('data-pinned'))
+  const centerEls = cellEls.filter((el) => !el.getAttribute('data-pinned'))
+  const coverIssues = []
+  const hitIssues = []
+  for (const p of pinnedEls) {
+    const pr = p.getBoundingClientRect()
+    if (pr.bottom < view.t || pr.top > view.b) continue
+    const covered = centerEls.find((c) => {
+      const cr = c.getBoundingClientRect()
+      return cr.right - 1 > pr.left && cr.left + 1 < pr.right && cr.bottom - 1 > pr.top && cr.top + 1 < pr.bottom
+    })
+    if (covered) {
+      let opaque = false
+      for (let el = p; el && !el.contains(covered); el = el.parentElement) {
+        if (alpha(getComputedStyle(el).backgroundColor) >= 0.999) { opaque = true; break }
+      }
+      if (!opaque && coverIssues.length < 5) coverIssues.push({ col: p.getAttribute('data-col-id'), bg: getComputedStyle(p).backgroundColor })
+    }
+    const x = pr.left + Math.min(6, pr.width / 2)
+    const y = pr.top + pr.height / 2
+    if (x >= clip.l - 1e6 && y >= clip.t + 2 && y <= clip.b - 2 && x >= view.l && x <= view.r) {
+      const hit = document.elementFromPoint(x, y)
+      if (hit && !p.contains(hit) && hitIssues.length < 5) hitIssues.push({ col: p.getAttribute('data-col-id'), hit: hit.className || hit.tagName })
+    }
+  }
+
+  // Cells without meta.wrap are documented to truncate; their text must stay on one line.
+  const wrapIssues = []
+  for (const el of cellEls) {
+    if (el.getAttribute('data-wrap') === 'true' || wrapIssues.length >= 3) continue
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)))
+    if (tops.size > 1) wrapIssues.push({ col: el.getAttribute('data-col-id'), lines: tops.size, text: el.textContent.slice(0, 40) })
+  }
+
+  const countText = (sel) => [...wrapper.querySelectorAll(sel)].length
+  // A data row owns cells whose nearest row ancestor is itself (wrappers inside the row are allowed).
+  const ownsCells = (r) => [...r.querySelectorAll('[role="gridcell"][data-col-id]')].filter((c) => c.closest('[role="row"]') === r)
+  const rowEls = [...wrapper.querySelectorAll('[role="row"]')].filter((r) => ownsCells(r).length > 0)
+  const empties = [...root.querySelectorAll('*')].filter((el) => el.childElementCount === 0 && el.textContent === 'MATRIX_EMPTY').map(box)
+  // Full-width rows are measured by their content cell: that is what must cover the visible body. The
+  // row element itself may be wider (it spans every column) without affecting what the user sees.
+  const fullWidthBox = (rowEl) => box(rowEl.querySelector(':scope > [role="gridcell"]') ?? rowEl)
+  const details = [...wrapper.querySelectorAll('.gridkit-matrix-detail')].map((el) => { const r = el.closest('.gridkit-detail-row'); return r ? fullWidthBox(r) : box(el) })
+  const groupRows = [...wrapper.querySelectorAll('.gridkit-group-row')].map((el) => ({ text: el.textContent, ...fullWidthBox(el) }))
+
+  return {
+    view,
+    scroller: scroller ? { scrollLeft: scroller.scrollLeft, scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth, maxLeft: scroller.scrollWidth - scroller.clientWidth } : null,
+    scrollerCount: scrollers.length,
+    cells, headers, coverIssues, hitIssues, wrapIssues,
+    rowCount: rowEls.length,
+    empties, details, groupRows,
+    loadingRows: countText('.gridkit-loading-cell'),
+    detailRenderCalls: globalThis.__pinMatrix?.detailRenderCalls ?? 0,
+  }
+}
+
+async function settle(page) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30)))))
+}
+
+async function setScroll(page, { left, top }) {
+  await page.evaluate(({ left, top }) => {
+    const wrapper = document.querySelector('[data-testid="pin-matrix"] .gridkit-body-wrapper')
+    const scroller = [...wrapper.querySelectorAll('*')].find((el) => {
+      const s = getComputedStyle(el)
+      return (s.overflowX === 'auto' || s.overflowX === 'scroll') && el.clientWidth > 0
+    })
+    if (!scroller) return
+    if (left != null) scroller.scrollLeft = left === 'max' ? scroller.scrollWidth : left === 'mid' ? (scroller.scrollWidth - scroller.clientWidth) / 2 : left
+    if (top != null) scroller.scrollTop = top === 'mid' ? (scroller.scrollHeight - scroller.clientHeight) / 2 : top
+    scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+  }, { left, top })
+  await settle(page)
+}
+
+// ── Invariants (pure functions over snapshots) ──────────────────────────────
+
+const near = (a, b, tol = TOL) => Math.abs(a - b) <= tol
+const visible = (cell, view) => cell.b > view.t + 1 && cell.t < view.b - 1
+
+function byCol(cells) {
+  const m = new Map()
+  for (const c of cells) { if (!m.has(c.col)) m.set(c.col, []); m.get(c.col).push(c) }
+  for (const list of m.values()) list.sort((a, b) => a.t - b.t)
+  return m
+}
+
+// I1 — every column shows the same row bands (top/bottom) inside the body viewport.
+function checkRowBands(s) {
+  const cols = byCol(s.cells.filter((c) => visible(c, s.view)))
+  const entries = [...cols.entries()]
+  if (entries.length < 2) return null
+  const [refCol, ref] = entries.find(([, l]) => l.length > 0) ?? entries[0]
+  for (const [col, list] of entries) {
+    if (list.length !== ref.length) return `col ${col} shows ${list.length} rows vs ${refCol} ${ref.length}`
+    for (let i = 0; i < list.length; i++) {
+      if (!near(list[i].t, ref[i].t) || !near(list[i].b, ref[i].b)) {
+        return `row ${i}: ${col} [${list[i].t.toFixed(1)}–${list[i].b.toFixed(1)}] vs ${refCol} [${ref[i].t.toFixed(1)}–${ref[i].b.toFixed(1)}]`
+      }
+    }
+  }
+  return null
+}
+
+// I2 — leaf header and body cell share left/right edges.
+function checkHeaderBody(s) {
+  const firstCell = new Map()
+  for (const c of s.cells) if (!firstCell.has(c.col)) firstCell.set(c.col, c)
+  for (const [col, cell] of firstCell) {
+    const hs = s.headers.filter((h) => h.col === col)
+    if (hs.length === 0) continue
+    const h = hs.reduce((a, b) => (b.b > a.b ? b : a))
+    if (!near(h.l, cell.l) || !near(h.r, cell.r)) return `${col}: header [${h.l.toFixed(1)},${h.r.toFixed(1)}] body [${cell.l.toFixed(1)},${cell.r.toFixed(1)}]`
+  }
+  return null
+}
+
+// Fit policy (docs/design/sticky-pinning.md §4.5): pinned columns stay put only while they fit the
+// viewport with at least min(centre width, 64px) of centre left visible; otherwise every column scrolls.
+const MIN_CENTER_VIEWPORT = 64
+function pinnedColumnsFit(s) {
+  const widths = new Map()
+  for (const c of s.cells) if (!widths.has(c.col)) widths.set(c.col, c.r - c.l)
+  const headerPinned = new Set(s.headers.filter((h) => h.pinned).map((h) => h.col))
+  let pinned = 0; let center = 0
+  for (const [col, w] of widths) {
+    if (headerPinned.has(col)) pinned += w
+    else center += w
+  }
+  return pinned === 0 || pinned + Math.min(center, MIN_CENTER_VIEWPORT) <= s.view.w + 1
+}
+
+// I3/I4 — pinned cells keep x (while they fit); others move by exactly the scroll delta.
+function checkScrollMotion(s0, s1) {
+  if (!s0.scroller || !s1.scroller) return null
+  const delta = s1.scroller.scrollLeft - s0.scroller.scrollLeft
+  if (Math.abs(delta) < 1) return null
+  const a = byCol(s0.cells); const b = byCol(s1.cells)
+  // Loading/skeleton cells carry no data-pinned, so pinned-ness comes from the header.
+  const headerPinned = new Set(s0.headers.filter((h) => h.pinned).map((h) => h.col))
+  const sticky = pinnedColumnsFit(s0)
+  for (const [col, list] of a) {
+    const c0 = list[0]; const c1 = b.get(col)?.[0]
+    if (!c1) continue
+    const pinned = sticky && (!!c0.pinned || headerPinned.has(col))
+    const expected = pinned ? c0.l : c0.l - delta
+    if (!near(c1.l, expected)) return `${col}${pinned ? ' (pinned)' : ''}: left ${c0.l.toFixed(1)} → ${c1.l.toFixed(1)}, expected ${expected.toFixed(1)} (Δscroll ${delta.toFixed(1)})`
+  }
+  return null
+}
+
+// I8 — horizontal scroll range equals total column width minus visible body width.
+function checkScrollRange(s) {
+  if (!s.scroller) return null
+  const cols = byCol(s.cells)
+  if (cols.size === 0) return null
+  let total = 0
+  for (const list of cols.values()) total += list[0].w
+  const expected = Math.max(0, total - s.view.w)
+  if (expected < 2 && s.scroller.maxLeft < 2) return null
+  if (Math.abs(s.scroller.maxLeft - expected) > 3) return `maxScrollLeft ${s.scroller.maxLeft.toFixed(1)} vs expected ${expected.toFixed(1)} (columns ${total.toFixed(1)}, view ${s.view.w.toFixed(1)})`
+  return null
+}
+
+// I9 — one role=row per data row.
+function checkRowElements(s) {
+  const cols = byCol(s.cells)
+  if (cols.size === 0) return null
+  const distinct = Math.max(...[...cols.values()].map((l) => l.length))
+  if (s.rowCount !== distinct) return `${s.rowCount} role=row elements for ${distinct} data rows`
+  return null
+}
+
+// I6/I7 — singletons that must render once and span the visible body.
+function checkFullWidth(list, s, label) {
+  for (const e of list) {
+    if (!near(e.l, s.view.l, 2) || e.w < s.view.w - 20) return `${label} spans [${e.l.toFixed(1)},${e.r.toFixed(1)}] but body is [${s.view.l.toFixed(1)},${s.view.r.toFixed(1)}]`
+  }
+  return null
+}
+
+function evaluateStatic(c, s, results) {
+  const put = (id, msg) => { results[id] = msg ? { ok: false, msg } : (results[id] ?? { ok: true }) }
+  // I0 — data rows actually render (a layout that renders nothing passes every other check vacuously).
+  // Grouping starts collapsed, so only group rows render there.
+  if (!['empty', 'loading', 'grouping'].includes(c.feature)) put('I0-rows-rendered', s.cells.length === 0 ? 'no body cells rendered' : null)
+  put('I1-row-bands', checkRowBands(s))
+  put('I2-header-body', checkHeaderBody(s))
+  put('I11-nowrap-single-line', s.wrapIssues.length ? JSON.stringify(s.wrapIssues) : null)
+  put('I5-cover-opaque', s.coverIssues.length ? JSON.stringify(s.coverIssues) : null)
+  put('I5-hit-test', s.hitIssues.length ? JSON.stringify(s.hitIssues) : null)
+  put('I8-scroll-range', checkScrollRange(s))
+  put('I9-row-elements', checkRowElements(s))
+  if (c.feature === 'empty') {
+    put('I6-empty-once', s.empties.length !== 1 ? `${s.empties.length} empty messages` : null)
+    const box = s.empties[0]
+    if (box) put('I7-empty-centered', near((box.l + box.r) / 2, (s.view.l + s.view.r) / 2, 8) ? null : `empty message centre ${((box.l + box.r) / 2).toFixed(1)} vs body centre ${((s.view.l + s.view.r) / 2).toFixed(1)}`)
+  }
+  if (c.feature === 'grouping') {
+    const counts = new Map()
+    for (const g of s.groupRows) counts.set(g.text, (counts.get(g.text) ?? 0) + 1)
+    const dup = [...counts.entries()].filter(([, n]) => n > 1)
+    put('I6-group-once', dup.length ? `group rows duplicated: ${dup.map(([t, n]) => `${t}×${n}`).join(', ')}` : null)
+    put('I7-group-full-width', checkFullWidth(s.groupRows.slice(0, 1), s, 'group row'))
+  }
+}
+
+// ── Case runners ────────────────────────────────────────────────────────────
+
+async function runCore(page, c) {
+  const results = {}
+  await page.goto(caseUrl(c))
+  await page.waitForSelector('[data-testid="pin-matrix"] .gridkit-body-wrapper')
+  await settle(page); await settle(page)
+  const s0 = await page.evaluate(snapshot)
+  evaluateStatic(c, s0, results)
+  for (const left of ['mid', 'max']) {
+    await setScroll(page, { left })
+    const s1 = await page.evaluate(snapshot)
+    evaluateStatic(c, s1, results)
+    const motion = checkScrollMotion(s0, s1)
+    if (motion) results['I3-I4-scroll-motion'] = { ok: false, msg: `@${left}: ${motion}` }
+  }
+  results['I3-I4-scroll-motion'] ??= { ok: true }
+  if (c.layout !== 'auto') {
+    await setScroll(page, { left: 0, top: 'mid' })
+    const s2 = await page.evaluate(snapshot)
+    const bands = checkRowBands(s2)
+    results['I1-row-bands-vscroll'] = bands ? { ok: false, msg: bands } : { ok: true }
+  }
+  return results
+}
+
+async function runInteraction(page, c) {
+  const results = {}
+  await page.goto(caseUrl(c))
+  await page.waitForSelector('[data-testid="pin-matrix"] .gridkit-body-wrapper')
+  await settle(page)
+
+  if (c.kind === 'hover') {
+    await setScroll(page, { left: 'mid' })
+    const target = page.locator('[data-testid="pin-matrix"] [role="gridcell"][data-col-id="department"]').nth(2)
+    await target.hover({ force: true })
+    await settle(page)
+    const s = await page.evaluate(snapshot)
+    results['I5-cover-opaque-hover'] = s.coverIssues.length ? { ok: false, msg: JSON.stringify(s.coverIssues) } : { ok: true }
+    const hoverSync = await page.evaluate(() => {
+      const wrapper = document.querySelector('[data-testid="pin-matrix"] .gridkit-body-wrapper')
+      const hovered = [...wrapper.querySelectorAll('[role="row"]')].filter((r) => r.matches(':hover') && r.querySelector('[role="gridcell"]'))
+      const cells = hovered.flatMap((r) => [...r.querySelectorAll('[role="gridcell"][data-col-id]')].filter((c) => c.closest('[role="row"]') === r)).map((el) => el.getAttribute('data-col-id'))
+      const all = new Set([...wrapper.querySelectorAll('[role="gridcell"][data-col-id]')].map((el) => el.getAttribute('data-col-id')))
+      return { hoveredCols: [...new Set(cells)], allCols: [...all] }
+    })
+    const missing = hoverSync.allCols.filter((col) => !hoverSync.hoveredCols.includes(col))
+    results['I10-hover-whole-row'] = missing.length ? { ok: false, msg: `hover state not applied to columns: ${missing.join(', ')}` } : { ok: true }
+  }
+
+  if (c.kind === 'keyboard') {
+    await page.locator('[data-testid="pin-matrix"] [role="gridcell"][data-col-id="id"]').first().click()
+    const problems = []
+    for (let step = 0; step < 10; step++) {
+      await page.keyboard.press('ArrowRight')
+      await settle(page)
+      const r = await page.evaluate(() => {
+        const wrapper = document.querySelector('[data-testid="pin-matrix"] .gridkit-body-wrapper')
+        const view = wrapper.getBoundingClientRect()
+        const f = document.activeElement?.closest('[role="gridcell"]')
+        if (!f) return { none: true }
+        const fr = f.getBoundingClientRect()
+        const row = [...wrapper.querySelectorAll('[role="gridcell"][data-pinned]')].filter((p) => {
+          const pr = p.getBoundingClientRect(); return Math.abs(pr.top - fr.top) < 2 && p !== f
+        })
+        let covered = 0
+        for (const p of row) {
+          const pr = p.getBoundingClientRect()
+          covered += Math.max(0, Math.min(pr.right, fr.right) - Math.max(pr.left, fr.left))
+        }
+        const visibleW = Math.max(0, Math.min(fr.right, view.right) - Math.max(fr.left, view.left)) - covered
+        return { col: f.getAttribute('data-col-id'), visibleRatio: visibleW / fr.width }
+      })
+      if (r.none) { problems.push(`step ${step}: focus left the grid`); break }
+      if (r.visibleRatio < 0.9) problems.push(`${r.col}: only ${(r.visibleRatio * 100).toFixed(0)}% visible`)
+    }
+    results['I10-keyboard-focus-visible'] = problems.length ? { ok: false, msg: problems.slice(0, 4).join('; ') } : { ok: true }
+  }
+
+  if (c.kind === 'drag') {
+    const handle = page.locator('[data-testid="pin-matrix"] [role="gridcell"][data-col-id="drag"]').first()
+    const hb = await handle.boundingBox()
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2 + 10, { steps: 3 })
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2 + 70, { steps: 6 })
+    await settle(page)
+    const midDrag = await page.evaluate((y) => {
+      const wrapper = document.querySelector('[data-testid="pin-matrix"] .gridkit-body-wrapper')
+      const cells = [...wrapper.querySelectorAll('[role="gridcell"][data-col-id]')]
+      const dragged = cells.find((el) => el.getAttribute('data-col-id') === 'drag')
+      const draggedRow = dragged.closest('[role="row"]')
+      const ownTop = draggedRow.getBoundingClientRect().top
+      // all cells belonging to row 1 in every column: the first cell of each column
+      const firstPerCol = new Map()
+      for (const el of cells) if (!firstPerCol.has(el.getAttribute('data-col-id'))) firstPerCol.set(el.getAttribute('data-col-id'), el.getBoundingClientRect().top)
+      return { ownTop, y, tops: Object.fromEntries(firstPerCol) }
+    }, hb.y)
+    const tops = Object.entries(midDrag.tops)
+    const ref = midDrag.tops.drag
+    const off = tops.filter(([, t]) => Math.abs(t - ref) > 2)
+    results['I10-drag-row-moves-together'] = off.length ? { ok: false, msg: `while dragging, columns not moving with the row: ${off.map(([c, t]) => `${c}@${t.toFixed(0)} vs drag@${ref.toFixed(0)}`).slice(0, 4).join(', ')}` } : { ok: true }
+    await page.mouse.up()
+    await settle(page)
+    const s = await page.evaluate(snapshot)
+    results['I1-row-bands-after-drop'] = checkRowBands(s) ? { ok: false, msg: checkRowBands(s) } : { ok: true }
+  }
+
+  if (c.kind === 'resize') {
+    const col = c.pin === 'r1' ? 'reset' : 'name'
+    const header = page.locator(`[data-testid="pin-matrix"] .gridkit-header [role="columnheader"][data-col-id="${col}"]`).first()
+    await header.hover()
+    const handle = header.locator('.gridkit-resize-handle')
+    const hb = await handle.boundingBox()
+    if (!hb) { results['I10-resize-pinned'] = { ok: false, msg: 'resize handle not found' } } else {
+      const dir = (await handle.getAttribute('data-side')) === 'left' ? -1 : 1
+      await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(hb.x + hb.width / 2 + dir * 60, hb.y + hb.height / 2, { steps: 6 })
+      await page.mouse.up()
+      await settle(page)
+      const s = await page.evaluate(snapshot)
+      const hb2 = checkHeaderBody(s)
+      const bands = checkRowBands(s)
+      results['I10-resize-pinned'] = hb2 || bands ? { ok: false, msg: hb2 ?? bands } : { ok: true }
+    }
+  }
+
+  if (c.kind === 'detail-expand') {
+    const toggles = page.locator('[data-testid="pin-matrix"] [role="gridcell"][data-col-id="expand"] button')
+    await toggles.first().click()
+    await settle(page)
+    const s = await page.evaluate(snapshot)
+    results['I6-detail-once'] = s.details.length !== 1 ? { ok: false, msg: `${s.details.length} detail panels for 1 expanded row` } : { ok: true }
+    results['I7-detail-full-width'] = checkFullWidth(s.details.slice(0, 1), s, 'detail panel') ? { ok: false, msg: checkFullWidth(s.details.slice(0, 1), s, 'detail panel') } : { ok: true }
+    const bands = checkRowBands(s)
+    results['I1-row-bands-with-detail'] = bands ? { ok: false, msg: bands } : { ok: true }
+    await setScroll(page, { left: 'max' })
+    const s2 = await page.evaluate(snapshot)
+    const fw = checkFullWidth(s2.details.slice(0, 1), s2, 'detail panel (scrolled)')
+    results['I7-detail-full-width-scrolled'] = fw ? { ok: false, msg: fw } : { ok: true }
+  }
+  return results
+}
+
+// ── Server / browser plumbing ───────────────────────────────────────────────
+
+async function waitForServer(url, timeout = 30_000) {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    try { if ((await fetch(url)).ok) return } catch { /* retry */ }
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error(`Timed out waiting for ${url}`)
+}
+
+async function main() {
+  const server = spawn('pnpm', ['--dir', 'playground', 'dev', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
+    cwd: process.cwd(), stdio: 'ignore', env: { ...process.env, BROWSER: 'none' }, detached: process.platform !== 'win32',
+  })
+  const stop = async () => {
+    try { process.kill(-server.pid, 'SIGTERM') } catch { server.kill('SIGTERM') }
+    await Promise.race([once(server, 'exit'), new Promise((r) => setTimeout(r, 1000))])
+  }
+  try {
+    await waitForServer(BASE_URL)
+    const browserType = { chromium, firefox, webkit }[BROWSER]
+    const browser = CONNECT
+      ? await browserType.connect(CONNECT, { exposeNetwork: '<loopback>' })
+      : await browserType.launch(EXECUTABLE ? { executablePath: EXECUTABLE } : {})
+    const cases = buildCases().filter((c) => !FILTER || caseId(c).includes(FILTER))
+    const report = []
+    let next = 0
+    const worker = async () => {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 900 } })
+      while (next < cases.length) {
+        const c = cases[next++]
+        let results
+        try {
+          results = c.group === 'interactions' ? await runInteraction(page, c) : await runCore(page, c)
+        } catch (error) {
+          results = { 'RUN-ERROR': { ok: false, msg: String(error.message ?? error).split('\n')[0] } }
+        }
+        report.push({ id: caseId(c), url: caseUrl(c).replace(BASE_URL, ''), ...c, results })
+        if (report.length % 25 === 0) process.stderr.write(`  ${report.length}/${cases.length}\n`)
+      }
+      await page.close()
+    }
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+    await browser.close()
+
+    report.sort((a, b) => a.id.localeCompare(b.id))
+    await mkdir(dirname(OUT), { recursive: true })
+    await writeFile(OUT, JSON.stringify({ browser: BROWSER, generatedAt: new Date().toISOString(), cases: report }, null, 2))
+
+    const tally = new Map()
+    for (const r of report) for (const [inv, v] of Object.entries(r.results)) {
+      const t = tally.get(inv) ?? { pass: 0, fail: 0 }
+      if (v.ok) t.pass++
+      else t.fail++
+      tally.set(inv, t)
+    }
+    console.log(`\n${report.length} cases on ${BROWSER} → ${OUT}`)
+    for (const [inv, t] of [...tally.entries()].sort()) console.log(`${inv.padEnd(32)} pass ${String(t.pass).padStart(4)}  fail ${String(t.fail).padStart(4)}${REPORT_ONLY.has(inv) ? '  (report only)' : ''}`)
+
+    if (CHECK) {
+      const problems = []
+      if (!FILTER && !ONLY && report.length !== EXPECTED_CASES) problems.push(`expected ${EXPECTED_CASES} cases, ran ${report.length}`)
+      for (const r of report) for (const [inv, v] of Object.entries(r.results)) {
+        if (!v.ok && !REPORT_ONLY.has(inv)) problems.push(`${r.id} ${inv}: ${v.msg ?? ''}`.slice(0, 300))
+      }
+      if (problems.length) {
+        console.error(`\nPin matrix gate failed (${problems.length}):`)
+        for (const p of problems.slice(0, 50)) console.error(`  ${p}`)
+        process.exitCode = 1
+      } else {
+        console.log('\nPin matrix gate passed.')
+      }
+    }
+  } finally {
+    await stop()
+  }
+}
+
+main().catch((error) => { console.error(error); process.exit(1) })

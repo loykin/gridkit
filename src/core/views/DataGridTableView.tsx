@@ -12,11 +12,10 @@ import { useActionMenu } from '@/core/hooks/useActionMenu'
 import { useGridKeyboardNavigation } from '@/core/hooks/useGridKeyboardNavigation'
 import { DataGridBody } from '@/core/table/DataGridBody'
 import { buildTableLayoutModel } from '@/core/table/layout/buildTableLayoutModel'
-import type { ColumnRegionModel } from '@/core/table/layout/tableLayoutTypes'
 import { DetailRowContext } from '@/features/expanding/DetailRowContext'
 import { EditingCellContext } from '@/features/editing/EditingCellContext'
 import { ActionMenuPopup } from './table/ActionMenuPopup'
-import { TableHeaderRegions } from './table/TableHeaderRegions'
+import { TableHeader } from './table/TableHeader'
 import { TableScrollbars } from './table/TableScrollbars'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -135,12 +134,7 @@ export function DataGridTableView<T extends object>({
   const actionItems = actionCol && activeRow ? actionCol.columnDef.meta!.actions!(activeRow) : []
 
   // ── Scroll sync ────────────────────────────────────────────────────────────
-  const leftBodyScrollRef = React.useRef<HTMLDivElement | null>(null)
-  const rightBodyScrollRef = React.useRef<HTMLDivElement | null>(null)
-  const { headerScrollRef, bodyScrollRef, syncScroll } = useTableScrollSync([
-    leftBodyScrollRef,
-    rightBodyScrollRef,
-  ])
+  const { headerScrollRef, bodyScrollRef, syncScroll } = useTableScrollSync()
   const bodyWrapperRef = React.useRef<HTMLDivElement | null>(null)
   const [fillBodyMaxHeight, setFillBodyMaxHeight] = useState<number | undefined>()
   const hasFixedTableHeight = tableHeight != null && tableHeight !== 'auto'
@@ -173,12 +167,14 @@ export function DataGridTableView<T extends object>({
     }
   })
 
-  // ── Track vertical scroll visibility to avoid phantom margin on h-scrollbar ──
+  // ── Track vertical scroll visibility and viewport width of the body scroller ──
   const [hasVScroll, setHasVScroll] = useState(false)
+  const [viewportWidth, setViewportWidth] = useState<number | undefined>()
   const checkVScroll = useCallback(() => {
     const el = bodyScrollRef.current
     if (!el) return
     setHasVScroll(el.scrollHeight > el.clientHeight)
+    setViewportWidth(el.clientWidth)
   }, [bodyScrollRef])
 
   useEffect(() => {
@@ -191,12 +187,19 @@ export function DataGridTableView<T extends object>({
     return () => ro.disconnect()
   }, [bodyScrollRef, checkVScroll])
 
+  // Hold the sticky decision while a column is being resized: flipping it mid-drag would move the
+  // column out from under the pointer. It is re-evaluated when the resize ends.
+  const isResizing = !!table.state.columnResizing.isResizingColumn
+  const heldStickyRef = React.useRef<boolean | undefined>(undefined)
   const layout = buildTableLayoutModel({
     visibleLeafColumns,
     tableWidthMode,
     enableColumnReordering,
     hasVScroll,
+    viewportWidth,
+    pinnedSticky: isResizing ? heldStickyRef.current : undefined,
   })
+  heldStickyRef.current = layout.pinnedSticky
 
   useLayoutEffect(() => {
     if (!fillContainer || fillParent || hasFixedTableHeight) {
@@ -299,73 +302,6 @@ export function DataGridTableView<T extends object>({
     [bodyScrollRef],
   )
 
-  const renderBodyRegion = ({
-    region,
-    scrollRef,
-  }: {
-    region: ColumnRegionModel<T>
-    scrollRef?: React.RefObject<HTMLDivElement | null>
-  }) => {
-    if (region.columns.length === 0) return null
-
-    return (
-      <div
-        ref={scrollRef}
-        className={cn(
-          'gridkit-body-scroll',
-          'scrollbar-none',
-          region.id !== 'center' && 'gridkit-body-scroll--pinned',
-        )}
-        style={region.id === 'center' ? bodyStyle : { overflow: 'hidden', minHeight: 0 }}
-        onScroll={region.id === 'center' ? syncScroll : undefined}
-      >
-        <ScrollTable
-          style={{ width: region.width, minWidth: region.id === 'center' ? '100%' : undefined }}
-        >
-          <DetailRowContext value={detailRowCtx}>
-            <EditingCellContext value={editingCtx}>
-              <DataGridBody
-                rows={rows}
-                table={table}
-                visibleLeafColumns={region.columns}
-                rowVirtualizer={virtual ? rowVirtualizer : undefined}
-                isLoading={isLoading}
-                emptyMessage={effectiveEmptyMessage}
-                emptyContent={emptyContent}
-                onRowClick={onRowClick}
-                rowCursor={rowCursor}
-                bordered={bordered}
-                rowHeight={metrics.rowHeight}
-                onActionTrigger={actionCol ? handleActionTrigger : undefined}
-                tableWidthMode={region.tableWidthMode}
-                pinning={false}
-                measureRows={region.measureRows}
-                renderDetailRow={renderDetailRow}
-                renderGroupRow={renderGroupRow}
-                classNames={classNames}
-                styles={styles}
-                focusedCell={keyboard.focusedCell}
-                activeFocusedCell={keyboard.activeFocusedCell}
-                columnIndexById={keyboard.columnIndexById}
-                onCellKeyDown={keyboard.handleCellKeyDown}
-                onCellFocus={keyboard.handleCellFocus}
-              />
-            </EditingCellContext>
-          </DetailRowContext>
-        </ScrollTable>
-        {region.id === 'center' && loadMoreRef && (
-          <div
-            ref={loadMoreRef}
-            className={cn('gridkit-table-load-more', classNames?.loadMore)}
-            style={styles?.loadMore}
-          >
-            {isFetchingNextPage && icons.loading}
-          </div>
-        )}
-      </div>
-    )
-  }
-
   return (
     <>
       {/*
@@ -393,8 +329,8 @@ export function DataGridTableView<T extends object>({
         aria-rowcount={rows.length}
         aria-colcount={visibleLeafColumns.length}
       >
-        {/* Header panel — split into pinned and horizontally scrollable regions. */}
-        <TableHeaderRegions
+        {/* Header panel — one row of [start][center][end] segments; scrollLeft follows the body. */}
+        <TableHeader
           layout={layout}
           headerGroups={headerGroups}
           table={table}
@@ -427,29 +363,51 @@ export function DataGridTableView<T extends object>({
           style={{ ...bodyWrapperStyle, ...styles?.body }}
         >
           <div
-            className="gridkit-region-grid gridkit-body-regions"
-            style={{ gridTemplateColumns: layout.gridTemplateColumns, flex: 1, minHeight: 0 }}
+            ref={bodyScrollRef}
+            className={cn('gridkit-body-scroll', 'scrollbar-none')}
+            style={{
+              ...bodyStyle,
+              scrollPaddingLeft: layout.scrollPadding.left,
+              scrollPaddingRight: layout.scrollPadding.right,
+            }}
+            onScroll={syncScroll}
           >
-            {layout.hasLeftRegion && (
+            <ScrollTable style={{ width: layout.totalWidth, minWidth: '100%' }}>
+              <DetailRowContext value={detailRowCtx}>
+                <EditingCellContext value={editingCtx}>
+                  <DataGridBody
+                    rows={rows}
+                    table={table}
+                    layout={layout}
+                    rowVirtualizer={virtual ? rowVirtualizer : undefined}
+                    isLoading={isLoading}
+                    emptyMessage={effectiveEmptyMessage}
+                    emptyContent={emptyContent}
+                    onRowClick={onRowClick}
+                    rowCursor={rowCursor}
+                    bordered={bordered}
+                    rowHeight={metrics.rowHeight}
+                    onActionTrigger={actionCol ? handleActionTrigger : undefined}
+                    renderDetailRow={renderDetailRow}
+                    renderGroupRow={renderGroupRow}
+                    classNames={classNames}
+                    styles={styles}
+                    focusedCell={keyboard.focusedCell}
+                    activeFocusedCell={keyboard.activeFocusedCell}
+                    columnIndexById={keyboard.columnIndexById}
+                    onCellKeyDown={keyboard.handleCellKeyDown}
+                    onCellFocus={keyboard.handleCellFocus}
+                  />
+                </EditingCellContext>
+              </DetailRowContext>
+            </ScrollTable>
+            {loadMoreRef && (
               <div
-                className="gridkit-region gridkit-region--left"
-                style={{ width: layout.regions.left.width, minHeight: 0 }}
+                ref={loadMoreRef}
+                className={cn('gridkit-table-load-more', classNames?.loadMore)}
+                style={styles?.loadMore}
               >
-                {renderBodyRegion({ region: layout.regions.left, scrollRef: leftBodyScrollRef })}
-              </div>
-            )}
-            <div
-              className="gridkit-region gridkit-region--center"
-              style={{ minHeight: 0, minWidth: 0 }}
-            >
-              {renderBodyRegion({ region: layout.regions.center, scrollRef: bodyScrollRef })}
-            </div>
-            {layout.hasRightRegion && (
-              <div
-                className="gridkit-region gridkit-region--right"
-                style={{ width: layout.regions.right.width, minHeight: 0 }}
-              >
-                {renderBodyRegion({ region: layout.regions.right, scrollRef: rightBodyScrollRef })}
+                {isFetchingNextPage && icons.loading}
               </div>
             )}
           </div>
