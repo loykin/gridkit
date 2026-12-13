@@ -5,7 +5,7 @@
 // (split regions or a single sticky scroller). It is a runner, not a node:test file: it starts its
 // own Vite server, which cannot run alongside the one `pnpm test:e2e` starts (Vite's project lock).
 //
-//   node e2e/pin-matrix.mjs [--out test-results/pin-matrix.<browser>.json] [--only core|features|interactions]
+//   node e2e/pin-matrix.mjs [--out test-results/pin-matrix.<browser>.json] [--only core|features|short|interactions]
 //                           [--browser chromium|webkit|firefox] [--concurrency 4] [--check 1]
 //                           [--connect ws://127.0.0.1:3000/] [--shard 1/4]
 //
@@ -39,7 +39,7 @@ const FILTER = args.get('filter')
 const EXECUTABLE = args.get('executable')
 const CHECK = args.get('check') === '1'
 const CONNECT = args.get('connect')
-const EXPECTED_CASES = 560
+const EXPECTED_CASES = 584
 const PORT = 5179
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const TOL = 1.5
@@ -73,6 +73,12 @@ function buildCases() {
       cases.push({ group: 'features', pin, layout: 'fixed', width: 'spacer', content: 'wrap-center', narrow: '0', feature, theme: 'mui' })
     }
   }
+  if (!ONLY || ONLY === 'short') {
+    // Three rows in a fixed-height grid: the fill row below them is what pinned columns cover.
+    for (const theme of ['default', 'mui']) for (const feature of ['none', 'bordered', 'selection', 'empty']) for (const pin of ['l2', 'r1', 'lr']) {
+      cases.push({ group: 'short', pin, layout: 'fixed', width: 'spacer', content: 'plain', narrow: '1', feature, theme, rows: '3' })
+    }
+  }
   if (!ONLY || ONLY === 'interactions') {
     for (const pin of ['none', 'l2', 'r1', 'lr']) {
       cases.push({ group: 'interactions', kind: 'keyboard', pin, layout: 'fixed', width: 'spacer', content: 'plain', narrow: '0', feature: 'keyboard', theme: 'default' })
@@ -86,10 +92,10 @@ function buildCases() {
 }
 
 const caseUrl = (c) => {
-  const q = new URLSearchParams({ pin: c.pin, layout: c.layout, width: c.width, content: c.content, narrow: c.narrow, feature: c.feature, theme: c.theme })
+  const q = new URLSearchParams({ pin: c.pin, layout: c.layout, width: c.width, content: c.content, narrow: c.narrow, feature: c.feature, theme: c.theme, ...(c.rows && { rows: c.rows }) })
   return `${BASE_URL}/__pin-matrix?${q}`
 }
-const caseId = (c) => [c.group, c.kind, c.pin, c.layout, c.width, c.content, c.narrow === '1' ? 'narrow' : null, c.feature, c.theme]
+const caseId = (c) => [c.group, c.kind, c.pin, c.layout, c.width, c.content, c.narrow === '1' ? 'narrow' : null, c.feature, c.theme, c.rows && `rows${c.rows}`]
   .filter((v) => v && v !== 'none' && v !== 'default' && v !== '0').join('/')
 
 // ── In-page geometry snapshot (structure-agnostic) ──────────────────────────
@@ -342,6 +348,54 @@ function evaluateStatic(c, s, results) {
   }
 }
 
+// I12 — sticky segments are opaque so centre cells pass beneath them. Scrolled fully toward a
+// segment's own side (start at scrollLeft 0, end at the maximum), no centre cell is beneath it, so
+// making it transparent must not change a single pixel: anything that changes is paint of the row
+// (or the grid) that the segment covers instead of repainting it.
+async function checkStickyRepaint(page, segment) {
+  const root = page.locator('[data-testid="pin-matrix"]')
+  const selector = `[data-testid="pin-matrix"] [data-segment="${segment}"][data-sticky]`
+  if (!(await page.locator(selector).count())) return null
+  await page.mouse.move(0, 0)
+  const freeze = await page.addStyleTag({ content: '*{animation:none!important;transition:none!important;caret-color:transparent!important}' })
+  await settle(page)
+  const box = await root.boundingBox()
+  const clip = { x: box.x, y: box.y, width: Math.min(box.width, 1000 - box.x), height: Math.min(box.height, 900 - box.y) }
+  const opaque = await page.screenshot({ clip })
+  const clear = await page.addStyleTag({ content: `${selector}{background:transparent!important}` })
+  await settle(page)
+  const transparent = await page.screenshot({ clip })
+  await clear.evaluate((el) => el.remove())
+  await freeze.evaluate((el) => el.remove())
+  await settle(page)
+  const diff = await page.evaluate(async ([a, b]) => {
+    const load = async (data) => {
+      const image = new globalThis.Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return ctx.getImageData(0, 0, canvas.width, canvas.height)
+    }
+    const A = await load(a)
+    const B = await load(b)
+    let count = 0
+    let first = null
+    // Tolerance absorbs gradient dithering and anti-aliasing differences between compositing paths.
+    for (let k = 0; k < A.data.length; k += 4) {
+      if (Math.max(Math.abs(A.data[k] - B.data[k]), Math.abs(A.data[k + 1] - B.data[k + 1]), Math.abs(A.data[k + 2] - B.data[k + 2])) > 6) {
+        count++
+        first ??= { x: (k / 4) % A.width, y: Math.floor(k / 4 / A.width), opaque: [...A.data.slice(k, k + 3)].join(','), transparent: [...B.data.slice(k, k + 3)].join(',') }
+      }
+    }
+    return { count, first }
+  }, [opaque.toString('base64'), transparent.toString('base64')])
+  return diff.count ? `${segment}: ${diff.count} px change when the sticky segment is transparent, first ${JSON.stringify(diff.first)}` : null
+}
+
 // ── Case runners ────────────────────────────────────────────────────────────
 
 async function runCore(page, c) {
@@ -351,13 +405,17 @@ async function runCore(page, c) {
   await settle(page); await settle(page)
   const s0 = await page.evaluate(snapshot)
   evaluateStatic(c, s0, results)
+  const repaint = [await checkStickyRepaint(page, 'start')]
   for (const left of ['mid', 'max']) {
     await setScroll(page, { left })
     const s1 = await page.evaluate(snapshot)
     evaluateStatic(c, s1, results)
     const motion = checkScrollMotion(s0, s1)
     if (motion) results['I3-I4-scroll-motion'] = { ok: false, msg: `@${left}: ${motion}` }
+    if (left === 'max') repaint.push(await checkStickyRepaint(page, 'end'))
   }
+  const repaintIssues = repaint.filter(Boolean)
+  results['I12-sticky-repaint'] = repaintIssues.length ? { ok: false, msg: repaintIssues.join('; ') } : { ok: true }
   results['I3-I4-scroll-motion'] ??= { ok: true }
   if (c.layout !== 'auto') {
     await setScroll(page, { left: 0, top: 'mid' })

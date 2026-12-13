@@ -30,7 +30,7 @@ that test in the same change. An option that only reaches the types and the READ
 |---|---|---|
 | Unit / integration (Vitest, jsdom) | `pnpm test` | Logic and rendered DOM structure: sorting, filters, header groups, state persistence, chat scroll logic, virtualization, the CSS guard. jsdom has no layout, so it cannot check positions |
 | Browser E2E (`e2e/playground.test.mjs`) | `pnpm test:e2e` | Regressions jsdom cannot see: resize vs reorder, header alignment, fill-container height, popover clipping, persistence after reload, pinning, row actions, selection, editing, tree and detail expansion |
-| Pin matrix (`e2e/pin-matrix.mjs`) | `pnpm test:pin-matrix` | Geometric layout invariants across 560 layouts |
+| Pin matrix (`e2e/pin-matrix.mjs`) | `pnpm test:pin-matrix` | Layout and pinned-paint invariants across 584 layouts |
 | Scroll benchmark (`e2e/pin-perf.mjs`) | `node e2e/pin-perf.mjs` | Frame time before and after a rendering change (numbers only, no pass/fail) |
 
 `test:e2e` and `test:pin-matrix` each start the playground's Vite server; Vite locks the project, so
@@ -39,7 +39,8 @@ run them one after the other.
 ## Pin matrix
 
 Drives the test-only harness `/__pin-matrix` (`playground/src/harness/PinMatrixHarness.tsx`) through
-pin sets × table layouts × width modes × content wrapping, 17 features, a MUI theme and interactions
+pin sets × table layouts × width modes × content wrapping, 17 features, a MUI theme, short tables
+(three rows, so the fill row shows) and interactions
 (keyboard, drag, resize, hover, detail expand), and checks invariants that hold for any implementation:
 
 | Invariant | Checks |
@@ -55,9 +56,10 @@ pin sets × table layouts × width modes × content wrapping, 17 features, a MUI
 | I9 | One `role="row"` per data row |
 | I10 | Hover covers the whole row; keyboard focus scrolls into view; drag moves the whole row; pinned resize keeps alignment |
 | I11 | Cells without `meta.wrap` stay on one line |
+| I12 | Scrolled fully to its own side (no centre cell beneath), making a sticky segment transparent changes no pixel: it hides no row or grid paint |
 
 Options: `--browser chromium|webkit|firefox`, `--filter <substring of case id>`, `--only
-core|features|interactions`, `--concurrency 4`, `--shard i/n`, `--out <file>` (default
+core|features|short|interactions`, `--concurrency 4`, `--shard i/n`, `--out <file>` (default
 `test-results/pin-matrix.<browser>.json`), `--check 1`.
 
 `--check 1` is the gate: it exits 1 if any invariant fails, a case errors, or the matrix (or the shard's
