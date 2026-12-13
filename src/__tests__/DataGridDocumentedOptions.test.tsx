@@ -223,6 +223,37 @@ describe('DataGrid filtering options', () => {
     fireEvent.click(screen.getByRole('button', { name: /filter team/i }))
     expect(screen.getByText('pick y')).toBeInTheDocument()
   })
+
+  it('caps the multi-select option list at filterParams.maxOptionsHeight (default 192)', async () => {
+    const optionList = async (header: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: header }))
+      const option = (await screen.findAllByRole('checkbox'))[0]!
+      return option.closest<HTMLElement>('[style*="max-height"]')
+    }
+    const view = render(
+      <DataGrid
+        data={people}
+        columns={[
+          { accessorKey: 'name', header: 'Name' },
+          { accessorKey: 'team', header: 'Team', meta: { filterType: 'multi-select', filterParams: { maxOptionsHeight: 320 } } },
+        ]}
+        enableColumnFilters
+        filterDisplay="icon"
+      />,
+    )
+    expect((await optionList(/filter team/i))?.style.maxHeight).toBe('320px')
+    view.unmount()
+
+    render(
+      <DataGrid
+        data={people}
+        columns={[{ accessorKey: 'team', header: 'Team', meta: { filterType: 'multi-select' } }]}
+        enableColumnFilters
+        filterDisplay="icon"
+      />,
+    )
+    expect((await optionList(/filter team/i))?.style.maxHeight).toBe('192px')
+  })
 })
 
 describe('DataGrid column, row and state options', () => {
