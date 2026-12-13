@@ -9,6 +9,7 @@ import {
 } from '@/core/engine/tanstack/gridKitTable'
 import type { ReactNode } from 'react'
 import { defaultCell } from '@/core/table/CellText'
+import { DEFAULT_MIN_COLUMN_SIZE, distributeFlexWidth } from '@/core/engine/tanstack/flexWidth'
 
 export interface EditCellProps<TData extends RowData, TValue = unknown> {
   value: TValue
@@ -78,9 +79,6 @@ declare module '@tanstack/react-table' {
 
 }
 
-/** Default `minSize` of every column; TanStack clamps rendered widths to it. */
-export const DEFAULT_MIN_COLUMN_SIZE = 60
-
 // ── Feature ───────────────────────────────────────────────────────────────────
 export const ColumnFlexFeature: TableFeature = {
   getDefaultColumnDef: () => ({ minSize: DEFAULT_MIN_COLUMN_SIZE, cell: defaultCell }),
@@ -98,19 +96,10 @@ export const ColumnFlexFeature: TableFeature = {
         .filter((col) => col.columnDef.meta?.flex == null)
         .reduce((sum, col) => sum + col.getSize(), 0)
 
-      const totalFlex = flexCols.reduce((sum, col) => sum + col.columnDef.meta!.flex!, 0)
       const available = Math.max(0, containerWidth - fixedWidth)
-      let distributed = 0
-
-      flexCols.forEach((col, i) => {
-        const flex = col.columnDef.meta!.flex!
-        const minW = col.columnDef.meta?.minWidth ?? 60
-        const isLast = i === flexCols.length - 1
-        const w = isLast
-          ? Math.max(minW, available - distributed)
-          : Math.max(minW, Math.floor((flex / totalFlex) * available))
-        sizing[col.id] = w
-        distributed += w
+      const widths = distributeFlexWidth(flexCols.map((col) => col.columnDef), available)
+      flexCols.forEach((col) => {
+        sizing[col.id] = widths.get(col.columnDef)!
       })
 
       return sizing

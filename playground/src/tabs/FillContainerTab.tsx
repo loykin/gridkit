@@ -3,13 +3,15 @@ import type { DataGridColumnDef } from '@loykin/gridkit'
 import { ALL_DATA, type Employee } from '../data/employees'
 import { LayoutModeComparison } from './LayoutModeComparison'
 
+// minWidth keeps the columns readable; the half-width cases are narrower than their
+// sum, so they also exercise the horizontal scrollbar.
 const groupedColumns: DataGridColumnDef<Employee>[] = [
   { accessorKey: 'id', header: 'ID', meta: { flex: 0.55, filterType: 'number' } },
   {
     id: 'identity',
     header: 'Identity',
     columns: [
-      { accessorKey: 'name', header: 'Name', meta: { flex: 1.5, filterType: 'text' } },
+      { accessorKey: 'name', header: 'Name', meta: { flex: 1.5, minWidth: 140, filterType: 'text' } },
       { accessorKey: 'status', header: 'Status', meta: { flex: 1, filterType: 'select' } },
     ],
   },
@@ -17,8 +19,8 @@ const groupedColumns: DataGridColumnDef<Employee>[] = [
     id: 'organization',
     header: 'Organization',
     columns: [
-      { accessorKey: 'department', header: 'Department', meta: { flex: 1.3, filterType: 'select' } },
-      { accessorKey: 'role', header: 'Role', meta: { flex: 1.3, filterType: 'select' } },
+      { accessorKey: 'department', header: 'Department', meta: { flex: 1.3, minWidth: 120, filterType: 'select' } },
+      { accessorKey: 'role', header: 'Role', meta: { flex: 1.3, minWidth: 120, filterType: 'select' } },
     ],
   },
   {
@@ -28,13 +30,13 @@ const groupedColumns: DataGridColumnDef<Employee>[] = [
       {
         accessorKey: 'salary',
         header: 'Salary',
-        meta: { flex: 1, filterType: 'number', align: 'right' },
+        meta: { flex: 1, minWidth: 100, filterType: 'number', align: 'right' },
         cell: ({ getValue }) => `$${getValue<number>().toLocaleString()}`,
       },
       { accessorKey: 'score', header: 'Score', meta: { flex: 0.8, filterType: 'number', align: 'right' } },
     ],
   },
-  { accessorKey: 'startDate', header: 'Start Date', meta: { flex: 1, filterType: 'date-range' } },
+  { accessorKey: 'startDate', header: 'Start Date', meta: { flex: 1, minWidth: 140, filterType: 'date-range' } },
 ]
 
 function ToolbarWrapProbe() {

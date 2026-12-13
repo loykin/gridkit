@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ColumnSizingState } from '@/core/engine/tanstack/gridKitTable'
-import { DEFAULT_MIN_COLUMN_SIZE } from '@/core/engine/tanstack/ColumnFlexFeature'
+import { distributeFlexWidth, renderedWidth } from '@/core/engine/tanstack/flexWidth'
 import type { ColumnSizingMode, DataGridColumnDef } from '@/types'
 
 interface UseColumnSizingOptions<T extends object> {
@@ -23,18 +23,6 @@ function getLeafColumnDefs<T extends object>(
     const childColumns = 'columns' in col ? col.columns : undefined
     return childColumns?.length ? getLeafColumnDefs(childColumns) : [col]
   })
-}
-
-/**
- * The width TanStack renders for a column: its size clamped to minSize/maxSize.
- * Flex distribution must use the same value, or a column whose `size` is below
- * the default `minSize` (e.g. the 40px selection column) renders wider than the
- * space reserved for it and the row overflows the container.
- */
-function renderedWidth<T extends object>(col: DataGridColumnDef<T>, width: number): number {
-  const min = col.minSize ?? DEFAULT_MIN_COLUMN_SIZE
-  const max = col.maxSize ?? Number.MAX_SAFE_INTEGER
-  return Math.min(Math.max(width, min), max)
 }
 
 /**
@@ -177,7 +165,6 @@ export function useColumnSizing<T extends object>({
       const anyUserResized = flexCols.some((col) => userResized.current.has(getColId(col)))
 
       const freeCols = flexCols.filter((col) => !userResized.current.has(getColId(col)))
-      const totalFlex = freeCols.reduce((sum, col) => sum + col.meta!.flex!, 0)
       const fixedWidth = cols
         .filter((col) => col.meta?.flex == null)
         .reduce((sum, col) => {
@@ -198,20 +185,15 @@ export function useColumnSizing<T extends object>({
       } else {
         lastFlexFixedWidth.current = fixedWidth
         const availableWidth = Math.max(0, containerWidth - fixedWidth - userResizedFlexWidth)
-        let distributed = 0
-        for (let i = 0; i < freeCols.length; i++) {
-          const col = freeCols[i]!
+        const widths = distributeFlexWidth(
+          freeCols.filter((col) => getColId(col)),
+          availableWidth,
+        )
+        freeCols.forEach((col) => {
           const colId = getColId(col)
-          if (!colId) continue
-          const flex = col.meta!.flex!
-          const minW = col.meta?.minWidth ?? 60
-          const isLast = i === freeCols.length - 1
-          const w = renderedWidth(col, isLast
-            ? Math.max(minW, availableWidth - distributed)
-            : Math.max(minW, Math.floor((flex / totalFlex) * availableWidth)))
-          newSizing[colId] = w
-          distributed += w
-        }
+          const width = widths.get(col)
+          if (colId && width !== undefined) newSizing[colId] = width
+        })
       }
     }
 

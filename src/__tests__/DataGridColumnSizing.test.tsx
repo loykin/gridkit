@@ -127,6 +127,22 @@ describe('useColumnSizing — flex space matches rendered widths', () => {
     expect(totalWidth(table!)).toBe(600)
   })
 
+  it('shares the space again after raising a flex column to its minimum', async () => {
+    let table: Table<Row> | undefined
+    // Proportional shares of 600 are 30 / 285 / 285: 'fixed' is raised to 60,
+    // so the other two must give up the 30px instead of overflowing.
+    const smallShare: DataGridColumnDef<Row>[] = [
+      { accessorKey: 'fixed', id: 'fixed', meta: { flex: 0.1 } },
+      { accessorKey: 'a', id: 'a', meta: { flex: 0.95 } },
+      { accessorKey: 'b', id: 'b', meta: { flex: 0.95 } },
+    ]
+    render(<DataGrid data={rows} columns={smallShare} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(table?.getColumn('fixed')?.getSize()).toBe(60))
+    await waitFor(() => expect(totalWidth(table!)).toBe(600))
+    expect(table?.getColumn('a')?.getSize()).toBe(270)
+    expect(table?.getColumn('b')?.getSize()).toBe(270)
+  })
+
   it('fills the container exactly with the selection column', async () => {
     let table: Table<Row> | undefined
     render(
