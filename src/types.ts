@@ -384,6 +384,10 @@ export interface GridKitDisplayProps<T extends object> {
    */
   emptyContent?: ReactNode
   onRowClick?: (row: T) => void
+  /**
+   * Pointer cursor (and clickable hover) on rows, list items and cards. Defaults to on
+   * when `onRowClick` is set; `true` or `false` overrides that.
+   */
   rowCursor?: boolean
   /**
    * Let the grid fit within an explicit parent height while preserving natural

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useState } from 'react'
 import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
+import { showRowCursor } from '@/core/utils/showRowCursor'
 import { useIcons } from '@/core/IconsContext'
 import { useGridKitLabels } from '@/core/LabelsContext'
 import { GridKitShell } from '@/core/GridKitShell'
@@ -202,7 +203,7 @@ export function DataGridCardView<T extends object>({
                 {rowCards.map((row) => (
                   <div
                     key={row.id}
-                    className={cn('gridkit-card', rowCursor && onRowClick && 'gridkit-card--clickable', classNames?.card)}
+                    className={cn('gridkit-card', showRowCursor(onRowClick, rowCursor) && 'gridkit-card--clickable', classNames?.card)}
                     style={styles?.card}
                     onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                   >
@@ -224,7 +225,7 @@ export function DataGridCardView<T extends object>({
         {rows.map((row) => (
           <div
             key={row.id}
-            className={cn('gridkit-card', rowCursor && onRowClick && 'gridkit-card--clickable', classNames?.card)}
+            className={cn('gridkit-card', showRowCursor(onRowClick, rowCursor) && 'gridkit-card--clickable', classNames?.card)}
             style={styles?.card}
             onClick={onRowClick ? () => onRowClick(row.original) : undefined}
           >

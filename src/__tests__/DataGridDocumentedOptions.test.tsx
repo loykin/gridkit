@@ -89,6 +89,28 @@ describe('DataGrid display options', () => {
     expect(onRowClick).toHaveBeenCalledWith(people[1])
   })
 
+  it('shows the row cursor when rows are clickable, in every view, and rowCursor overrides it', () => {
+    const click = () => {}
+    const tableRow = () => document.querySelector('.gridkit-row')!.getAttribute('data-clickable')
+    const listItem = () => document.querySelector('.gridkit-list-item')!.classList.contains('gridkit-list-item--clickable')
+    const card = () => document.querySelector('.gridkit-card')!.classList.contains('gridkit-card--clickable')
+    const views = (props: { onRowClick?: () => void; rowCursor?: boolean }) => (
+      <>
+        <DataGrid data={people} columns={columns} {...props} />
+        <DataGridList data={people} columns={columns} renderItem={(row) => row.original.name} {...props} />
+        <DataGridCard data={people} columns={columns} renderCard={(row) => row.original.name} {...props} />
+      </>
+    )
+    const view = render(views({}))
+    expect([tableRow(), listItem(), card()]).toEqual([null, false, false])
+    view.rerender(views({ onRowClick: click }))
+    expect([tableRow(), listItem(), card()]).toEqual(['true', true, true])
+    view.rerender(views({ onRowClick: click, rowCursor: false }))
+    expect([tableRow(), listItem(), card()]).toEqual([null, false, false])
+    view.rerender(views({ rowCursor: true }))
+    expect([tableRow(), listItem(), card()]).toEqual(['true', true, true])
+  })
+
   it('replaces a built-in icon through icons', () => {
     render(
       <DataGrid

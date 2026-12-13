@@ -2,6 +2,7 @@ import type React from 'react'
 import type { CSSProperties } from 'react'
 import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
 import { cn } from '@/lib/utils'
+import { showRowCursor } from '@/core/utils/showRowCursor'
 import type { DataGridClassNames, DataGridStyles, TableViewConfig } from '@/types'
 import type { GridFocusCell } from '@/core/hooks/useGridKeyboardNavigation'
 import { DataGridBodyCell } from './DataGridBodyCell'
@@ -59,7 +60,7 @@ export function DataGridBodyRow<T extends object>({
       role="row"
       data-index={dataIndex}
       data-last={isLastRow ? 'true' : undefined}
-      data-clickable={(onRowClick || rowCursor) ? 'true' : undefined}
+      data-clickable={showRowCursor(onRowClick, rowCursor) ? 'true' : undefined}
       ref={measureRef}
       onClick={onRowClick ? () => onRowClick(row.original) : undefined}
       className={cn(

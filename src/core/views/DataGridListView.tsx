@@ -2,6 +2,7 @@ import type React from 'react'
 import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
+import { showRowCursor } from '@/core/utils/showRowCursor'
 import { useIcons } from '@/core/IconsContext'
 import { GridKitShell } from '@/core/GridKitShell'
 import { useGridKitLabels } from '@/core/LabelsContext'
@@ -104,7 +105,7 @@ export function DataGridListView<T extends object>({
       data-index={dataIndex}
       className={cn(
         'gridkit-list-item',
-        rowCursor && onRowClick && 'gridkit-list-item--clickable',
+        showRowCursor(onRowClick, rowCursor) && 'gridkit-list-item--clickable',
         classNames?.item,
       )}
       style={{ ...style, ...styles?.item }}

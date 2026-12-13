@@ -1,11 +1,11 @@
-# Migration: column sizing
+# Migration: column sizing and row cursor
 
 > Read this when: upgrading past the column-sizing release and you store column widths through
 > `onColumnSizingChange` or `statePersistence`, use `columnSizingMode="fixed"` or `meta` width
-> options, or rely on the old flex widths.
+> options, rely on the old flex widths, or use `onRowClick` / `rowCursor`.
 
-No prop is renamed or removed. What changed is which widths are reported and how columns are
-sized.
+No prop is renamed or removed. What changed is which widths are reported, how columns are sized, and
+when rows show the pointer cursor.
 
 ## Stored widths
 
@@ -43,3 +43,10 @@ sized.
   ignored, and the row does not stretch to the container. Before, flex columns still shared the
   remaining width, so `'fixed'` behaved exactly like `'flex'`. To keep filling the container, use the
   default `'flex'`.
+
+## Row cursor
+
+- Rows, list items and cards now all show the pointer cursor when `onRowClick` is set. Before, the
+  table did, but list and card views also required `rowCursor`. `rowCursor` now overrides the default
+  either way: `false` hides the pointer on clickable rows, `true` shows it without `onRowClick`.
+

@@ -2279,7 +2279,7 @@ Use CSS variables (`--gridkit-*`) for colors, spacing, and typography. Reserve `
 | `bordered` | `boolean` | `false` | Show vertical dividers between columns |
 | `tableWidthMode` | `'spacer' \| 'fill-last' \| 'independent'` | `'spacer'` | How remaining horizontal space is distributed |
 | `onRowClick` | `(row: T) => void` | — | Row click handler |
-| `rowCursor` | `boolean` | `false` | Show pointer cursor on rows |
+| `rowCursor` | `boolean` | on when `onRowClick` is set | Pointer cursor and clickable hover on rows, list items and cards. `true` or `false` overrides the default |
 | `classNames` | `DataGridClassNames` | — | Slot-based class injection (`root`, `frame`, `header`, `body`, `footer`, `row`, `cell`, …) |
 | `styles` | `DataGridStyles` | — | Slot-based inline styles; same keys as `classNames`. Use for CSS variable injection or structural overrides |
 | `icons` | `DataGridIcons` | — | Override any built-in icon slot |
