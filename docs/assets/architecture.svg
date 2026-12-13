@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 236" width="680" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 252" width="680" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
   <style>
     text { fill: #1f2328; }
     .ln { stroke: #1f2328; stroke-opacity: .4; fill: none; }
     .box { fill: #64748b; fill-opacity: .12; stroke: #64748b; stroke-opacity: .7; }
     .core { fill: #0d9488; fill-opacity: .14; stroke: #0d9488; }
     .sub { font-size: 8.5px; fill-opacity: .75; }
+    .engine { fill: #ffffff; fill-opacity: .7; stroke: #0d9488; stroke-dasharray: 3 2; }
+    @media (prefers-color-scheme: dark) { .engine { fill: #0d1117; } }
     @media (prefers-color-scheme: dark) {
       text { fill: #e6edf3; }
       .ln { stroke: #e6edf3; }
@@ -33,21 +35,25 @@
 
   <path class="ln" d="M136 108 V128"/>
 
-  <!-- Shared data layer -->
-  <rect class="core" x="3" y="128" width="334" height="42" rx="6"/>
-  <text x="170" y="145" font-size="12" font-weight="600" text-anchor="middle">Shared data layer (TanStack Table state)</text>
-  <text class="sub" x="170" y="160" text-anchor="middle">columns · sorting · filters · search · pagination · selection</text>
+  <!-- Shared data layer: GridKit core wrapping a TanStack Table instance -->
+  <rect class="core" x="3" y="128" width="334" height="58" rx="6"/>
+  <text x="119" y="146" font-size="12" font-weight="600" text-anchor="middle">Shared data layer (GridKit core)</text>
+  <text class="sub" x="119" y="161" text-anchor="middle">column sizing · filter and menu meta · row actions</text>
+  <text class="sub" x="119" y="174" text-anchor="middle">DataStore sync · backend query · state persistence</text>
+  <rect class="engine" x="239" y="136" width="92" height="42" rx="4"/>
+  <text x="285" y="154" font-size="10.5" text-anchor="middle">TanStack Table</text>
+  <text class="sub" x="285" y="167" text-anchor="middle">state · row models</text>
 
-  <path class="ln" d="M170 170 V180 M58 190 V180 H282 V190 M170 180 V190"/>
+  <path class="ln" d="M170 186 V196 M58 206 V196 H282 V206 M170 196 V206"/>
 
   <!-- Sources -->
-  <rect class="box" x="5" y="190" width="106" height="40" rx="5"/>
-  <text x="58" y="207" font-size="11" text-anchor="middle">data array</text>
-  <text class="sub" x="58" y="221" text-anchor="middle">local rows</text>
-  <rect class="box" x="117" y="190" width="106" height="40" rx="5"/>
-  <text x="170" y="207" font-size="11" text-anchor="middle">DataStore</text>
-  <text class="sub" x="170" y="221" text-anchor="middle">real-time updates</text>
-  <rect class="box" x="229" y="190" width="106" height="40" rx="5"/>
-  <text x="282" y="207" font-size="11" text-anchor="middle">Backend query</text>
-  <text class="sub" x="282" y="221" text-anchor="middle">your API</text>
+  <rect class="box" x="5" y="206" width="106" height="40" rx="5"/>
+  <text x="58" y="223" font-size="11" text-anchor="middle">data array</text>
+  <text class="sub" x="58" y="237" text-anchor="middle">local rows</text>
+  <rect class="box" x="117" y="206" width="106" height="40" rx="5"/>
+  <text x="170" y="223" font-size="11" text-anchor="middle">DataStore</text>
+  <text class="sub" x="170" y="237" text-anchor="middle">real-time updates</text>
+  <rect class="box" x="229" y="206" width="106" height="40" rx="5"/>
+  <text x="282" y="223" font-size="11" text-anchor="middle">Backend query</text>
+  <text class="sub" x="282" y="237" text-anchor="middle">your API</text>
 </svg>
