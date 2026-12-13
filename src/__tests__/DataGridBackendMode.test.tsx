@@ -307,4 +307,29 @@ describe('DataGrid backend query mode', () => {
     ))
     warn.mockRestore()
   })
+
+  it('turns sorting off for a column with meta.backend.sortable false', async () => {
+    const query = vi.fn(async (_params: QueryParams) => ({ rows: [{ id: '1', name: 'Ada', age: 36 }], total: 1 }))
+    const store = createDataStore<Person>({ getRowId: (row) => row.id, backend: { query } })
+    const tableRef = createRef<Table<Person> | null>()
+    render(
+      <DataGrid
+        dataStore={store}
+        queryMode="backend"
+        columns={[
+          { accessorKey: 'name', header: 'Name', meta: { backend: { sortable: false } } },
+          { accessorKey: 'age', header: 'Age' },
+        ]}
+        getRowId={(row) => row.id}
+        tableRef={tableRef}
+      />,
+    )
+    await waitFor(() => expect(tableRef.current).not.toBeNull())
+    expect(tableRef.current!.getColumn('name')!.getCanSort()).toBe(false)
+    expect(tableRef.current!.getColumn('age')!.getCanSort()).toBe(true)
+
+    fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }))
+    expect(query).not.toHaveBeenCalledWith(expect.objectContaining({ sort: [expect.anything()] }))
+  })
 })
+

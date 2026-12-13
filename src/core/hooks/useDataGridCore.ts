@@ -26,6 +26,7 @@ import { useBackendQuerySync } from '@/core/engine/hooks/useBackendQuerySync'
 import { useBackendCapabilitiesWarning } from '@/core/engine/hooks/useBackendCapabilitiesWarning'
 import { defaultGlobalFilterFn } from '@/features/filters/logic/filterFns'
 import { enrichFilterColumns } from '@/features/filters/logic/enrichFilterColumns'
+import { applyBackendColumnOptions } from '@/core/engine/backend/applyBackendColumnOptions'
 import { useSearchableFilterFn } from '@/features/filters/hooks/useSearchableFilterFn'
 import { deriveInitialColumnPinning } from '@/features/pinning/deriveInitialColumnPinning'
 
@@ -221,7 +222,10 @@ export function useDataGridCore<T extends object>({
   })
 
   const searchableFilterFn = useSearchableFilterFn<T>(searchableColumns)
-  const enrichedColumns = useMemo(() => enrichFilterColumns(columns), [columns])
+  const enrichedColumns = useMemo(() => {
+    const withFilters = enrichFilterColumns(columns)
+    return enableBackendQuery ? applyBackendColumnOptions(withFilters) : withFilters
+  }, [columns, enableBackendQuery])
 
   useDataStoreSubscription(dataStore)
   const queryState = useDataStoreQueryState(dataStore)
