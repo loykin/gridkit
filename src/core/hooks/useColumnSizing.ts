@@ -206,9 +206,9 @@ export function useColumnSizing<T extends object>({
           const flex = col.meta!.flex!
           const minW = col.meta?.minWidth ?? 60
           const isLast = i === freeCols.length - 1
-          const w = isLast
+          const w = renderedWidth(col, isLast
             ? Math.max(minW, availableWidth - distributed)
-            : Math.max(minW, Math.floor((flex / totalFlex) * availableWidth))
+            : Math.max(minW, Math.floor((flex / totalFlex) * availableWidth)))
           newSizing[colId] = w
           distributed += w
         }

@@ -114,6 +114,19 @@ describe('useColumnSizing — flex space matches rendered widths', () => {
     expect(totalWidth(table!)).toBe(600)
   })
 
+  it('counts a flex column at its minSize so the next flex column gets the rest', async () => {
+    let table: Table<Row> | undefined
+    const flexWithMin: DataGridColumnDef<Row>[] = [
+      { accessorKey: 'fixed', id: 'fixed', size: 200 },
+      { accessorKey: 'a', id: 'a', minSize: 300, meta: { flex: 1 } },
+      { accessorKey: 'b', id: 'b', meta: { flex: 1 } },
+    ]
+    render(<DataGrid data={rows} columns={flexWithMin} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(table?.getColumn('b')?.getSize()).toBe(100))
+    expect(table?.getColumn('a')?.getSize()).toBe(300)
+    expect(totalWidth(table!)).toBe(600)
+  })
+
   it('fills the container exactly with the selection column', async () => {
     let table: Table<Row> | undefined
     render(
