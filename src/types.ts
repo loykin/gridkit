@@ -580,10 +580,9 @@ export interface TableViewConfig<T extends object> extends GridKitDisplayProps<T
 export interface DataGridBaseProps<T extends object> extends GridKitCoreProps<T>, TableViewConfig<T> {
   // Column sizing & visibility
   /**
-   * Initial column sizing state. When provided, these widths are used on mount
-   * and treated as user-set (auto-measurement will not overwrite them).
-   * Pair with onColumnSizingChange to persist widths externally:
-   *   localStorage, URL query, backend, etc.
+   * Initial column widths, treated as user-set: flex and auto sizing leave them alone.
+   * Pair with onColumnSizingChange to persist widths externally (localStorage, URL
+   * query, backend, etc.).
    */
   columnSizing?: ColumnSizingState
   /**
@@ -619,6 +618,10 @@ export interface DataGridBaseProps<T extends object> extends GridKitCoreProps<T>
   checkboxConfig?: CheckboxConfig<T>
 
   // Callbacks
+  /**
+   * Called with the widths the user set (resize, reset) when they change. Computed flex
+   * and auto widths are left out, so the value can be passed back as `columnSizing`.
+   */
   onColumnSizingChange?: (sizing: ColumnSizingState) => void
   /** Called when column visibility changes. Required for controlled visibilityState updates. */
   onColumnVisibilityChange?: (visibility: VisibilityState) => void

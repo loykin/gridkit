@@ -164,6 +164,17 @@ export function useDataGridCore<T extends object>({
     pageIndex: pagination?.pageIndex ?? paginationState.pageIndex,
     pageSize: paginationState.pageSize,
   }), [pagination?.pageIndex, paginationState.pageIndex, paginationState.pageSize])
+  // Report the widths the user set, not the computed flex/auto widths: a caller that
+  // stores this and passes it back as `columnSizing` must not pin computed widths.
+  const onColumnSizingChangeRef = useRef(onColumnSizingChange)
+  onColumnSizingChangeRef.current = onColumnSizingChange
+  const reportedUserSizing = useRef(userSizing)
+  useEffect(() => {
+    if (reportedUserSizing.current === userSizing) return
+    reportedUserSizing.current = userSizing
+    onColumnSizingChangeRef.current?.(userSizing)
+  }, [userSizing])
+
   const paginationStateRef = useRef(paginationState)
   paginationStateRef.current = paginationState
 
@@ -273,13 +284,7 @@ export function useDataGridCore<T extends object>({
       if (visibilityState === undefined) setInternalColumnVisibility(next)
       onColumnVisibilityChange?.(next)
     },
-    onColumnSizingChange: (updater) => {
-      setSizing((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater
-        onColumnSizingChange?.(next)
-        return next
-      })
-    },
+    onColumnSizingChange: setSizing,
     onPaginationChange: enablePagination
       ? (updater) => {
           const currentPaginationState = paginationStateRef.current

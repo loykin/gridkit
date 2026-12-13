@@ -1,0 +1,29 @@
+# Migration: column sizing
+
+> Read this when: upgrading past the column-sizing release and you store column widths through
+> `onColumnSizingChange` or `statePersistence`, or your layout relied on the old flex widths.
+
+No prop is renamed or removed. What changed is which widths are reported and how flex columns share
+the row.
+
+## Stored widths
+
+- `onColumnSizingChange` and `statePersistence` now carry only the widths the user set (a resize, or
+  `columnSizing` passed in). They used to carry every column's width, computed flex and auto widths
+  included, so a grid restored at another container width kept the old flex widths and overflowed
+  or left a gap.
+- Widths stored by an earlier version still contain those computed widths, and restoring them pins
+  each flex column to its stored width. To let the columns follow flex again, drop the stored widths
+  once (or call `table.resetColumnSizing()`); the next save holds only what the user sets.
+- Resetting a column (`column.resetSize()`, `table.resetColumnSizing()`) now drops its stored width
+  and the column follows flex or auto sizing again.
+
+## Flex widths
+
+- Flex columns fill the container in more cases: next to a narrow fixed column or the selection
+  column, with `minSize`, `maxSize` or `meta.minWidth` on a flex column, with nested `accessorKey`
+  ids or `accessorFn` columns, and with hidden columns. Bounds are resolved the way CSS flexbox
+  resolves them. Grids that overflowed only because of these cases now fit, and some flex widths
+  shift by a few pixels.
+- When the user resizes a flex column, the other flex columns refit right away. They used to keep
+  their widths, and the row overflowed or left a gap, until the container size changed.

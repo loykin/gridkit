@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ColumnSizingState, Table } from '@/core/engine/tanstack/gridKitTable'
 import { distributeFlexWidth, renderedWidth } from '@/core/engine/tanstack/flexWidth'
 import type { ColumnSizingMode } from '@/types'
@@ -17,7 +17,12 @@ interface UseColumnSizingOptions<T extends object> {
 }
 
 interface SizingState {
-  sizing: ColumnSizingState
+  /** Widths the user set: a drag, `columnSizing`, restored state. These win and are persisted. */
+  user: ColumnSizingState
+  /** Content widths measured in `auto` mode. They only grow, so a column does not jitter while rows scroll. */
+  measured: ColumnSizingState
+  /** Flex widths, recomputed from the container and the other columns on every measure. */
+  flex: ColumnSizingState
   isSized: boolean
 }
 
@@ -27,253 +32,183 @@ interface SizingState {
  */
 export const VIRTUAL_THRESHOLD = 100
 
+/** TanStack's default column size, used when a column sets neither a width nor `size`. */
+const DEFAULT_COLUMN_SIZE = 150
+
+/** The sizing state TanStack renders: user widths over flex widths over measured widths. */
+function mergeSizing({ user, measured, flex }: SizingState): ColumnSizingState {
+  return { ...measured, ...flex, ...user }
+}
+
+function without(sizing: ColumnSizingState, id: string): ColumnSizingState {
+  const { [id]: _removed, ...rest } = sizing
+  return rest
+}
+
+function sameSizing(a: ColumnSizingState, b: ColumnSizingState): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((id) => a[id] === b[id])
+}
+
+/**
+ * The width a cell needs to show its content uncut. A cell's scrollWidth counts content
+ * that overflows the cell, but not content an inner element clips itself (CellText, or
+ * any `overflow: hidden` / ellipsis wrapper in a custom cell), so add the widest such cut.
+ */
+function contentWidth(cell: HTMLElement): number {
+  let clipped = 0
+  for (const el of cell.querySelectorAll<HTMLElement>('*')) {
+    const cut = el.scrollWidth - el.clientWidth
+    if (cut <= clipped) continue
+    if (getComputedStyle(el).overflowX !== 'visible') clipped = cut
+  }
+  return cell.scrollWidth + clipped
+}
+
+/** The parts of a column definition that decide its width. */
+function sizingDefinition(columnDef: {
+  size?: number
+  meta?: { flex?: unknown; minWidth?: unknown; maxWidth?: unknown; autoSize?: unknown }
+}): string {
+  const { meta } = columnDef
+  return JSON.stringify([columnDef.size, meta?.flex, meta?.minWidth, meta?.maxWidth, meta?.autoSize])
+}
+
+/**
+ * Column widths for the table view. The state keeps what each width comes from (see
+ * `SizingState`); everything else is derived. Flex widths are a function of the container
+ * width, the visible columns and the widths of the other columns, so measure() recomputes
+ * them each time and commits only when they change. The only width history kept is the
+ * grow-only `measured` map and each column's sizing definition, whose change drops that
+ * column's user and measured widths so the new definition takes effect.
+ */
 export function useColumnSizing<T extends object>({
   tableRef,
   containerRef,
   mode,
   initialSizing,
 }: UseColumnSizingOptions<T>) {
-  const userResized = useRef(new Set<string>())
-  const lastComputed = useRef<ColumnSizingState>({})
-  const lastContainerWidth = useRef<number>(0)
-  const lastFlexFixedWidth = useRef<number | null>(null)
-  const lastLayout = useRef<Map<string, string> | null>(null)
-  const lastVisible = useRef<string | null>(null)
-  const hasSized = useRef(false)
-  const [state, setState] = useState<SizingState>(() => {
-    if (initialSizing && Object.keys(initialSizing).length > 0) {
-      // Mark externally provided columns as user-resized so measure() won't overwrite them
-      for (const colId of Object.keys(initialSizing)) {
-        userResized.current.add(colId)
-      }
-      return { sizing: initialSizing, isSized: false }
-    }
-    return { sizing: {}, isSized: false }
-  })
-
-  // Expose a setSizing that matches Dispatch<SetStateAction<ColumnSizingState>>
-  // so TanStack's onColumnSizingChange can call it directly. TanStack passes the whole
-  // sizing state, including widths measure() computed, so only the columns whose width
-  // actually changes become user-sized; the others keep following flex and auto sizing.
-  const setSizing: React.Dispatch<React.SetStateAction<ColumnSizingState>> = useCallback(
-    (updater) => {
-      setState((prev) => ({
-        ...prev,
-        sizing: (() => {
-          const next = typeof updater === 'function' ? updater(prev.sizing) : updater
-          for (const [colId, width] of Object.entries(next)) {
-            if (prev.sizing[colId] !== width) userResized.current.add(colId)
-          }
-          return next
-        })(),
-      }))
-    },
-    [],
-  )
-
-  // Stable refs so measure() doesn't need to re-subscribe ResizeObserver
+  const [state, setState] = useState<SizingState>(() => ({
+    user: initialSizing ?? {},
+    measured: {},
+    flex: {},
+    isSized: false,
+  }))
+  const stateRef = useRef(state)
+  stateRef.current = state
   const modeRef = useRef(mode)
   modeRef.current = mode
-  const sizingRef = useRef(state.sizing)
-  sizingRef.current = state.sizing
+  const definitions = useRef<Map<string, string> | null>(null)
+
+  const sizing = useMemo(() => mergeSizing(state), [state])
+
+  // TanStack's onColumnSizingChange and state restore call this with the whole sizing
+  // state, computed widths included. A column whose width changes becomes user-sized; a
+  // column that is left out (resetSize, resetColumnSizing) drops its user width.
+  const setSizing: React.Dispatch<React.SetStateAction<ColumnSizingState>> = useCallback((updater) => {
+    setState((prev) => {
+      const current = mergeSizing(prev)
+      const next = typeof updater === 'function' ? updater(current) : updater
+      const user: ColumnSizingState = {}
+      for (const [id, width] of Object.entries(next)) {
+        if (id in prev.user || current[id] !== width) user[id] = width
+      }
+      return sameSizing(user, prev.user) ? prev : { ...prev, user }
+    })
+  }, [])
 
   /**
-   * Measure rendered cells via DOM (AG Grid style).
-   * Called after each render by DataGridTableView (via onMeasureColumns prop).
-   *
-   * For 'auto' mode: reads scrollWidth of [data-col-id] cells.
-   *   - scrollWidth > offsetWidth  →  content is truncated, column should be wider
-   *   - Columns only grow, never shrink (maxSeen tracking)
-   *
-   * For 'flex' mode: distributes remaining container width proportionally.
-   * For 'fixed' mode: marks isSized without changing widths.
+   * Recomputes measured and flex widths. DataGridTableView calls it after each render
+   * (except mid-drag), and a ResizeObserver calls it when the container width changes.
+   * `auto` mode measures each `[data-col-id]` cell's content and grows a column whose
+   * content is cut off. Flex columns share the container width left by the other columns
+   * in every mode.
    */
   const measure = useCallback(() => {
     const container = containerRef.current
     const table = tableRef.current
     if (!container || !table) return
-
     const containerWidth = container.clientWidth
     if (containerWidth === 0) return
-    const prevContainerWidth = lastContainerWidth.current
-    lastContainerWidth.current = containerWidth
 
-    const allColumns = table.getAllLeafColumns()
-    const visibleColumns = table.getVisibleLeafColumns()
+    const prev = stateRef.current
+    let user = prev.user
+    let measured = prev.measured
 
-    const previousSizing = sizingRef.current
-    const currentSizing: ColumnSizingState = { ...previousSizing }
-    const m = modeRef.current
-
-    // ── Detect column-definition changes (flex/pin toggles, size/min/max edits) ──
-    // A column's own size/flex/minWidth/maxWidth/autoSize can change at runtime
-    // (e.g. toggling flex or pin from a menu) without the component remounting.
-    // Drop that column's cached width so it gets recomputed below instead of
-    // being stuck with a value measured under the old definition.
-    const layout = new Map(
-      allColumns.map(({ id, columnDef: col }) => [
-        id,
-        JSON.stringify([col.size, col.meta?.flex, col.meta?.minWidth, col.meta?.maxWidth, col.meta?.autoSize]),
-      ]),
+    // A column whose sizing definition changed (flex or pin toggled from a menu, size
+    // edited) loses the widths it had under the old definition.
+    const nextDefinitions = new Map(
+      table.getAllLeafColumns().map((column) => [column.id, sizingDefinition(column.columnDef)]),
     )
-    const layoutChanged =
-      lastLayout.current !== null &&
-      JSON.stringify([...lastLayout.current]) !== JSON.stringify([...layout])
-    if (layoutChanged) {
-      for (const [id, definition] of lastLayout.current!) {
-        if (layout.get(id) === definition) continue
-        delete currentSizing[id]
-        delete lastComputed.current[id]
-        userResized.current.delete(id)
+    if (definitions.current) {
+      for (const [id, definition] of definitions.current) {
+        if (nextDefinitions.get(id) === definition) continue
+        if (id in user) user = without(user, id)
+        if (id in measured) measured = without(measured, id)
       }
     }
-    lastLayout.current = layout
+    definitions.current = nextDefinitions
 
-    // Hiding or showing a column changes the space left for flex columns, but must
-    // not drop cached widths: a hidden column keeps its width for when it returns.
-    const visibleKey = visibleColumns.map((column) => column.id).join('\u0000')
-    const visibilityChanged = lastVisible.current !== null && lastVisible.current !== visibleKey
-    lastVisible.current = visibleKey
-
-    // ── Detect user drag-overrides ─────────────────────────────────────────
-    for (const [colId, currentSize] of Object.entries(currentSizing)) {
-      const computed = lastComputed.current[colId]
-      if (computed !== undefined && computed !== currentSize) {
-        userResized.current.add(colId)
-      }
-    }
-
-    const newSizing: ColumnSizingState = {}
-
-    // ── Auto mode: DOM-based measurement ──────────────────────────────────
-    // Reads scrollWidth of rendered [data-col-id] cells.
-    // scrollWidth returns actual content width even for overflow:hidden elements,
-    // so we can detect truncated content without canvas measurement.
-    if (m === 'auto') {
-      const cells = container.querySelectorAll<HTMLElement>('[data-col-id]')
-      cells.forEach((cell) => {
-        const colId = cell.dataset.colId
-        if (!colId || userResized.current.has(colId)) return
-        const w = cell.scrollWidth
-        // Only expand, never shrink — take max of current and measured
-        const current = newSizing[colId] ?? currentSizing[colId] ?? 0
-        if (w > current) newSizing[colId] = w
+    if (modeRef.current === 'auto') {
+      const grown: ColumnSizingState = {}
+      container.querySelectorAll<HTMLElement>('[data-col-id]').forEach((cell) => {
+        const id = cell.dataset.colId
+        if (!id || id in user) return
+        const width = contentWidth(cell)
+        if (width > (grown[id] ?? measured[id] ?? 0)) grown[id] = width
       })
+      if (Object.keys(grown).length > 0) measured = { ...measured, ...grown }
     }
 
-    // ── Flex columns: distribute remaining space ───────────────────────────
-    const flexColumns = visibleColumns.filter((column) => column.columnDef.meta?.flex != null)
-    if (flexColumns.length > 0) {
-      const containerWidthChanged = Math.abs(containerWidth - prevContainerWidth) > 1
-      const anyUserResized = flexColumns.some((column) => userResized.current.has(column.id))
+    const visibleColumns = table.getVisibleLeafColumns()
+    const isFlex = (column: (typeof visibleColumns)[number]) => column.columnDef.meta?.flex != null
+    const widthOf = ({ id, columnDef }: (typeof visibleColumns)[number]) =>
+      renderedWidth(columnDef, user[id] ?? measured[id] ?? columnDef.size ?? DEFAULT_COLUMN_SIZE)
+    const freeFlexColumns = visibleColumns.filter((column) => isFlex(column) && !(column.id in user))
+    const takenWidth = visibleColumns
+      .filter((column) => !isFlex(column) || column.id in user)
+      .reduce((sum, column) => sum + widthOf(column), 0)
+    const shares = distributeFlexWidth(
+      freeFlexColumns.map((column) => column.columnDef),
+      Math.max(0, containerWidth - takenWidth),
+    )
+    const flex: ColumnSizingState = {}
+    for (const column of freeFlexColumns) flex[column.id] = shares.get(column.columnDef)!
 
-      const freeColumns = flexColumns.filter((column) => !userResized.current.has(column.id))
-      const fixedWidth = visibleColumns
-        .filter((column) => column.columnDef.meta?.flex == null)
-        .reduce((sum, { id, columnDef }) => {
-          const colDefSize = typeof columnDef.size === 'number' ? columnDef.size : 150
-          return sum + renderedWidth(columnDef, newSizing[id] ?? currentSizing[id] ?? colDefSize)
-        }, 0)
-      const userResizedFlexWidth = flexColumns
-        .filter((column) => userResized.current.has(column.id))
-        .reduce((sum, { id, columnDef }) => sum + renderedWidth(columnDef, currentSizing[id] ?? 0), 0)
-      const fixedWidthChanged =
-        lastFlexFixedWidth.current !== null && lastFlexFixedWidth.current !== fixedWidth
-      const layoutOrVisibilityChanged = layoutChanged || visibilityChanged
-
-      if (anyUserResized && !containerWidthChanged && !layoutOrVisibilityChanged) {
-        // User manually resized a flex column and container unchanged: freeze flex sizes.
-      } else if (!containerWidthChanged && hasSized.current && !fixedWidthChanged && !layoutOrVisibilityChanged) {
-        // Container unchanged and fixed column sizes stable: skip redistribution.
-      } else {
-        lastFlexFixedWidth.current = fixedWidth
-        const availableWidth = Math.max(0, containerWidth - fixedWidth - userResizedFlexWidth)
-        const widths = distributeFlexWidth(
-          freeColumns.map((column) => column.columnDef),
-          availableWidth,
-        )
-        freeColumns.forEach((column) => {
-          const width = widths.get(column.columnDef)
-          if (width !== undefined) newSizing[column.id] = width
-        })
-      }
+    const next: SizingState = {
+      user: sameSizing(user, prev.user) ? prev.user : user,
+      measured: sameSizing(measured, prev.measured) ? prev.measured : measured,
+      flex: sameSizing(flex, prev.flex) ? prev.flex : flex,
+      isSized: true,
     }
-
-    // Compare against the full next sizing (current + new) vs. the sizing this hook
-    // started the pass with, so removals from the layout-change cleanup above
-    // (not just additions from newSizing) are reflected in the committed state.
-    const nextSizing: ColumnSizingState = { ...currentSizing, ...newSizing }
-    const sizingChanged =
-      Object.keys(nextSizing).length !== Object.keys(previousSizing).length ||
-      Object.entries(nextSizing).some(([id, width]) => previousSizing[id] !== width)
-    const firstTime = !hasSized.current
-
-    if (sizingChanged || firstTime) {
-      if (sizingChanged) {
-        Object.assign(lastComputed.current, newSizing)
-        sizingRef.current = nextSizing
-      }
-      if (firstTime) hasSized.current = true
-      setState((prev) => ({
-        sizing: sizingChanged ? nextSizing : prev.sizing,
-        isSized: true,
-      }))
-    }
+    const changed = (Object.keys(next) as (keyof SizingState)[]).some((key) => next[key] !== prev[key])
+    if (!changed) return
+    stateRef.current = next
+    setState(next)
   }, [containerRef, tableRef])
 
-  // ── ResizeObserver: container width changes (debounced) ────────────────
-  const roTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
+  // Container width changes, debounced: rows can reflow the container many times in a row.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0]
-      if (!entry) return
-      const width = entry.contentRect.width
-      if (width === 0 || Math.abs(width - lastContainerWidth.current) < 1) return
-      if (roTimerRef.current) clearTimeout(roTimerRef.current)
-      roTimerRef.current = setTimeout(measure, 150)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = setTimeout(measure, 150)
     })
     ro.observe(el)
     return () => {
       ro.disconnect()
-      if (roTimerRef.current) clearTimeout(roTimerRef.current)
+      clearTimeout(timer)
     }
   }, [measure, containerRef])
 
-  const resetSizing = useCallback(() => {
-    userResized.current.clear()
-    lastComputed.current = {}
-    lastContainerWidth.current = 0
-    lastFlexFixedWidth.current = null
-    lastLayout.current = null
-    lastVisible.current = null
-    sizingRef.current = {}
-    hasSized.current = false
-    setState({ sizing: {}, isSized: false })
-    measure()
-  }, [measure])
-
-  // Widths the user set (drag, initialSizing, restored state). Persist these, not the
-  // computed flex/auto widths: restoring a computed width would pin the column to it.
-  const userSizingRef = useRef<ColumnSizingState>({})
-  const userSizing: ColumnSizingState = {}
-  for (const [colId, width] of Object.entries(state.sizing)) {
-    if (userResized.current.has(colId)) userSizing[colId] = width
-  }
-  const previousUserSizing = userSizingRef.current
-  const userSizingChanged =
-    Object.keys(userSizing).length !== Object.keys(previousUserSizing).length ||
-    Object.entries(userSizing).some(([colId, width]) => previousUserSizing[colId] !== width)
-  if (userSizingChanged) userSizingRef.current = userSizing
-
   return {
-    sizing: state.sizing,
-    userSizing: userSizingRef.current,
+    sizing,
+    /** The user-set subset of `sizing`; state persistence saves this. */
+    userSizing: state.user,
     isSized: state.isSized,
     setSizing,
-    resetSizing,
     measure,
   }
 }

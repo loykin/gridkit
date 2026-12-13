@@ -289,6 +289,57 @@ describe('useColumnSizing — user widths', () => {
     expect(table!.getColumn('x')!.getSize()).toBe(200)
   })
 
+  it('refits the other flex columns when a flex column is dragged', async () => {
+    let table: Table<Item> | undefined
+    render(<DataGrid data={items} columns={itemColumns} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+
+    act(() => table!.setColumnSizing((previous) => ({ ...previous, x: 200 })))
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+    expect(table!.getColumn('x')!.getSize()).toBe(200)
+  })
+
+  it('drops user widths on reset, so the columns follow flex again', async () => {
+    let table: Table<Item> | undefined
+    render(<DataGrid data={items} columns={itemColumns} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+    const initial = table!.getVisibleLeafColumns().map((column) => column.getSize())
+
+    act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 160, x: 200 })))
+    await waitFor(() => expect(table!.getColumn('a')!.getSize()).toBe(160))
+
+    act(() => table!.getColumn('x')!.resetSize())
+    await waitFor(() => expect(table!.getColumn('x')!.getSize()).not.toBe(200))
+    expect(totalOf(table!)).toBe(600)
+    expect(table!.getColumn('a')!.getSize()).toBe(160)
+
+    act(() => table!.resetColumnSizing())
+    await waitFor(() =>
+      expect(table!.getVisibleLeafColumns().map((column) => column.getSize())).toEqual(initial),
+    )
+  })
+
+  it('reports only the widths the user set to onColumnSizingChange', async () => {
+    const onColumnSizingChange = vi.fn()
+    let table: Table<Item> | undefined
+    render(
+      <DataGrid
+        data={items}
+        columns={itemColumns}
+        onColumnSizingChange={onColumnSizingChange}
+        onTableReady={(value) => { table = value }}
+      />,
+    )
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+    expect(onColumnSizingChange).not.toHaveBeenCalled()
+
+    act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 160 })))
+    await waitFor(() => expect(onColumnSizingChange).toHaveBeenLastCalledWith({ a: 160 }))
+
+    act(() => table!.resetColumnSizing())
+    await waitFor(() => expect(onColumnSizingChange).toHaveBeenLastCalledWith({}))
+  })
+
   it('persists only the widths the user set, so a restored grid still fits a new width', async () => {
     const store: Record<string, { columnSizing?: Record<string, number> }> = {}
     const statePersistence = {

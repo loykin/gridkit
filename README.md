@@ -308,7 +308,7 @@ Group header resize is intentionally disabled. Group header width is always the 
 
 | Field | Type | Description |
 |---|---|---|
-| `flex` | `number` | Flex ratio; distributes remaining container width proportionally |
+| `flex` | `number` | Flex ratio; distributes remaining container width proportionally. A flex column the user resizes keeps that width, and the other flex columns share what is left |
 | `width` | `number` | Fixed preferred column width in px |
 | `autoSize` | `boolean` | Auto-fit column width to content via canvas text measurement |
 | `minWidth` | `number` | Minimum column width in px |
@@ -493,6 +493,10 @@ interface CheckboxConfig<T> {
 ```
 
 ### Column Sizing Persistence
+
+`onColumnSizingChange` and `statePersistence` carry only the widths the user set. Flex and auto
+widths are computed again on load, so a restored grid still fits a container of another width.
+Resetting a column (`column.resetSize()`, `table.resetColumnSizing()`) drops its saved width.
 
 ```tsx
 // localStorage
@@ -2387,8 +2391,8 @@ function MyDateTimeRangeFilter<T extends object>({
 | `enableColumnResizing` | `boolean` | `true` | Enable drag-to-resize columns |
 | `columnResizeMode` | `'onChange' \| 'onEnd'` | `'onChange'` | When resize updates are applied |
 | `columnSizingMode` | `'auto' \| 'flex' \| 'fixed'` | `'flex'` | Column width strategy |
-| `columnSizing` | `ColumnSizingState` | — | Initial column widths |
-| `onColumnSizingChange` | `(s: ColumnSizingState) => void` | — | Called on column resize |
+| `columnSizing` | `ColumnSizingState` | — | Initial column widths, treated as set by the user |
+| `onColumnSizingChange` | `(s: ColumnSizingState) => void` | — | Called with the widths the user set when they change; computed flex and auto widths are left out |
 
 ##### Visibility & Pinning
 
