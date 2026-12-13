@@ -1,10 +1,11 @@
 # Migration: column sizing
 
 > Read this when: upgrading past the column-sizing release and you store column widths through
-> `onColumnSizingChange` or `statePersistence`, or your layout relied on the old flex widths.
+> `onColumnSizingChange` or `statePersistence`, use `columnSizingMode="fixed"` or `meta` width
+> options, or rely on the old flex widths.
 
-No prop is renamed or removed. What changed is which widths are reported and how flex columns share
-the row.
+No prop is renamed or removed. What changed is which widths are reported and how columns are
+sized.
 
 ## Stored widths
 
@@ -35,3 +36,10 @@ the row.
   Before, `minWidth` bounded only flex columns, and `maxWidth` had no effect.
 - `meta.autoSize` now works: the column grows to fit its rendered content, as
   `columnSizingMode="auto"` does for every column. It had no effect before. Flex columns ignore it.
+
+## `columnSizingMode="fixed"`
+
+- `'fixed'` now means every column renders at its `size`: `meta.flex` and `meta.autoSize` are
+  ignored, and the row does not stretch to the container. Before, flex columns still shared the
+  remaining width, so `'fixed'` behaved exactly like `'flex'`. To keep filling the container, use the
+  default `'flex'`.

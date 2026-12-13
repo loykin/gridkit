@@ -595,6 +595,12 @@ export interface DataGridBaseProps<T extends object> extends GridKitCoreProps<T>
   visibilityState?: VisibilityState
   /** Initial column pinning — { start: ['id', ...], end: ['id', ...] } */
   initialPinning?: ColumnPinningState
+  /**
+   * - 'flex' (default): `meta.flex` columns share the width the other columns leave,
+   *   `meta.autoSize` columns fit their content, the rest use `size`
+   * - 'auto': like 'flex', but every non-flex column fits its content
+   * - 'fixed': every column uses its `size`; `meta.flex` and `meta.autoSize` are ignored
+   */
   columnSizingMode?: ColumnSizingMode
 
   // Tree expanding

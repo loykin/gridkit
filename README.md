@@ -2390,7 +2390,7 @@ function MyDateTimeRangeFilter<T extends object>({
 |---|---|---|---|
 | `enableColumnResizing` | `boolean` | `true` | Enable drag-to-resize columns |
 | `columnResizeMode` | `'onChange' \| 'onEnd'` | `'onChange'` | When resize updates are applied |
-| `columnSizingMode` | `'auto' \| 'flex' \| 'fixed'` | `'flex'` | Column width strategy |
+| `columnSizingMode` | `'auto' \| 'flex' \| 'fixed'` | `'flex'` | `'flex'`: `meta.flex` columns share the width the other columns leave, `meta.autoSize` columns fit their content, the rest use `size`. `'auto'`: like `'flex'`, but every non-flex column fits its content. `'fixed'`: every column uses its `size`; `meta.flex` and `meta.autoSize` are ignored |
 | `columnSizing` | `ColumnSizingState` | — | Initial column widths, treated as set by the user |
 | `onColumnSizingChange` | `(s: ColumnSizingState) => void` | — | Called with the widths the user set when they change; computed flex and auto widths are left out |
 

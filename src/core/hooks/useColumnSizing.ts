@@ -65,6 +65,23 @@ function contentWidth(cell: HTMLElement): number {
   return cell.scrollWidth + clipped
 }
 
+/**
+ * Where a column's width comes from, unless the user set it:
+ * - `fixed` mode: its `size` for every column (`meta.flex` and `meta.autoSize` are ignored)
+ * - a `meta.flex` column: a share of the container width left by the other columns
+ * - `auto` mode, or `meta.autoSize`: its rendered content (grow-only)
+ * - otherwise: its `size`
+ */
+function widthSource(
+  columnDef: { meta?: { flex?: unknown; autoSize?: unknown } },
+  mode: ColumnSizingMode,
+): 'size' | 'flex' | 'content' {
+  if (mode === 'fixed') return 'size'
+  if (columnDef.meta?.flex != null) return 'flex'
+  if (mode === 'auto' || columnDef.meta?.autoSize) return 'content'
+  return 'size'
+}
+
 /** The parts of a column definition that decide its width. */
 function sizingDefinition(columnDef: {
   size?: number
@@ -122,9 +139,9 @@ export function useColumnSizing<T extends object>({
   /**
    * Recomputes measured and flex widths. DataGridTableView calls it after each render
    * (except mid-drag), and a ResizeObserver calls it when the container width changes.
-   * Content-fitted columns (`auto` mode, or `meta.autoSize`) measure each `[data-col-id]`
-   * cell's content and grow when it is cut off. Flex columns share the container width left by the other columns
-   * in every mode.
+   * Each column's width comes from widthSource(): content-fitted columns measure each
+   * `[data-col-id]` cell's content and grow when it is cut off; flex columns share the
+   * container width left by the other columns.
    */
   const measure = useCallback(() => {
     const container = containerRef.current
@@ -151,13 +168,19 @@ export function useColumnSizing<T extends object>({
     }
     definitions.current = nextDefinitions
 
-    // Content-fitted columns: every column in `auto` mode, else those with meta.autoSize.
+    const sourceOf = (column: { columnDef: Parameters<typeof widthSource>[0] }) =>
+      widthSource(column.columnDef, modeRef.current)
+
     const fitted = new Set(
       table
         .getAllLeafColumns()
-        .filter((column) => modeRef.current === 'auto' || column.columnDef.meta?.autoSize)
+        .filter((column) => sourceOf(column) === 'content')
         .map((column) => column.id),
     )
+    // A column that is no longer content-fitted (mode or definition changed) drops its measurement.
+    for (const id of Object.keys(measured)) {
+      if (!fitted.has(id)) measured = without(measured, id)
+    }
     if (fitted.size > 0) {
       const grown: ColumnSizingState = {}
       container.querySelectorAll<HTMLElement>('[data-col-id]').forEach((cell) => {
@@ -170,7 +193,7 @@ export function useColumnSizing<T extends object>({
     }
 
     const visibleColumns = table.getVisibleLeafColumns()
-    const isFlex = (column: (typeof visibleColumns)[number]) => column.columnDef.meta?.flex != null
+    const isFlex = (column: (typeof visibleColumns)[number]) => sourceOf(column) === 'flex'
     const widthOf = ({ id, columnDef }: (typeof visibleColumns)[number]) =>
       renderedWidth(columnDef, user[id] ?? measured[id] ?? columnDef.size ?? DEFAULT_COLUMN_SIZE)
     const freeFlexColumns = visibleColumns.filter((column) => isFlex(column) && !(column.id in user))

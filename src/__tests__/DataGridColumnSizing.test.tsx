@@ -423,3 +423,44 @@ describe('useColumnSizing — meta width options', () => {
     await waitFor(() => expect(sizesOf(table!)).toEqual({ a: 180, b: 100, x: 320 }))
   })
 })
+
+describe('useColumnSizing — columnSizingMode', () => {
+  interface Item {
+    a: string
+    x: string
+  }
+  const items: Item[] = [{ a: 'a', x: 'x' }]
+  const columns: DataGridColumnDef<Item>[] = [
+    { accessorKey: 'a', size: 100, meta: { autoSize: true } },
+    { accessorKey: 'x', size: 120, meta: { flex: 1 } },
+  ]
+  const sizesOf = (table: Table<Item>) =>
+    Object.fromEntries(table.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 600)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.colId ? 180 : 0
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("uses every column's size in 'fixed' mode, and computes widths again when the mode changes", async () => {
+    let table: Table<Item> | undefined
+    const grid = (mode: 'flex' | 'fixed') => (
+      <DataGrid data={items} columns={columns} columnSizingMode={mode} onTableReady={(value) => { table = value }} />
+    )
+    const view = render(grid('fixed'))
+    await waitFor(() => expect(table).toBeDefined())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sizesOf(table!)).toEqual({ a: 100, x: 120 })
+
+    view.rerender(grid('flex'))
+    await waitFor(() => expect(sizesOf(table!)).toEqual({ a: 180, x: 420 }))
+
+    view.rerender(grid('fixed'))
+    await waitFor(() => expect(sizesOf(table!)).toEqual({ a: 100, x: 120 }))
+  })
+})
