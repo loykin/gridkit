@@ -78,6 +78,72 @@ export function UsersCards() {
 }
 ```
 
+## A fuller table
+
+An admin user list: column filters in the header, a search box, checkbox selection and a pagination
+bar. The filter type of each column is set in `meta`. This is the "Admin users" demo in the
+[playground](https://loykin.github.io/gridkit/).
+
+```tsx
+import { useState } from 'react'
+import {
+  DataGrid,
+  DataGridPaginationBar,
+  GlobalSearch,
+  type DataGridColumnDef,
+} from '@loykin/gridkit'
+
+type User = {
+  id: number
+  name: string
+  team: string
+  role: string
+  status: 'Active' | 'On Leave' | 'Terminated'
+  score: number
+}
+
+const columns: DataGridColumnDef<User>[] = [
+  { accessorKey: 'name', header: 'User', meta: { flex: 1.5, filterType: 'text' } },
+  { accessorKey: 'team', header: 'Team', meta: { filterType: 'select' } },
+  { accessorKey: 'role', header: 'Role', meta: { filterType: 'select' } },
+  { accessorKey: 'status', header: 'Status', meta: { filterType: 'select' } },
+  { accessorKey: 'score', header: 'Score', meta: { align: 'right', filterType: 'number' } },
+]
+
+export function AdminUsers({ users }: { users: User[] }) {
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+
+  const setSelected = (ids: string[], checked: boolean) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) {
+        if (checked) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+
+  return (
+    <DataGrid
+      data={users}
+      columns={columns}
+      enableColumnFilters
+      filterDisplay="icon"
+      pagination={{ pageSize: 12 }}
+      tableHeight={360}
+      checkboxConfig={{
+        getRowId: (user) => String(user.id),
+        selectedIds,
+        onSelectAll: (rows, checked) => setSelected(rows.map((row) => String(row.original.id)), checked),
+        onSelectOne: (id, checked) => setSelected([id], checked),
+      }}
+      headerRight={(table) => <GlobalSearch table={table} placeholder="Search users..." />}
+      footer={(table) => <DataGridPaginationBar table={table} pageSizes={[12, 24, 48]} />}
+    />
+  )
+}
+```
+
 ## Components
 
 | Component | Renders |
