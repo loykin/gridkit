@@ -84,6 +84,8 @@ An admin user list: column filters in the header, a search box, checkbox selecti
 bar. The filter type of each column is set in `meta`. This is the "Admin users" demo in the
 [playground](https://loykin.github.io/gridkit/).
 
+<img src="https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/admin-users.png" alt="Admin users table with header filters, a search box, two selected rows and a pagination bar" width="720">
+
 ```tsx
 import { useState } from 'react'
 import {
