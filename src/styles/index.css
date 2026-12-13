@@ -723,9 +723,20 @@
 }
 
 /* Opaque base under the row's (possibly translucent) hover tint. */
-.gridkit-row > [data-segment][data-sticky],
-.gridkit-fill-row > [data-segment][data-sticky] {
+.gridkit-row > [data-segment][data-sticky] {
   background: var(--gridkit-background);
+}
+
+/* The fill row's top 1px is the separator below the last row (which has no border-bottom).
+   A background, not a border: at height 0 (rows overflow) it paints nothing, so no double line.
+   Sticky segments cover it, so they paint the same line over their own opaque colour (the colour
+   sits under the line too: a translucent border must not show the fill row's line through it). */
+.gridkit-fill-row {
+  --_fill-separator: linear-gradient(to bottom, var(--gridkit-border) 1px, transparent 1px);
+  background: var(--_fill-separator);
+}
+.gridkit-fill-row > [data-segment][data-sticky] {
+  background: var(--_fill-separator) var(--gridkit-background);
 }
 .gridkit-row > [data-segment="start"][data-sticky],
 .gridkit-fill-row > [data-segment="start"][data-sticky] {

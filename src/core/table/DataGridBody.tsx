@@ -259,18 +259,9 @@ export function DataGridBody<T extends object>({
         })}
       </div>
       {/* Fill row: expands into remaining space when rows don't fill the container.
-          gradient is invisible at height=0 (rows overflow), preventing double border.
-          Rendered in both virtual and non-virtual modes so the last-row separator
-          appears even when virtualization is active. */}
-      <div
-        className="gridkit-fill-row"
-        style={{
-          display: 'flex',
-          flex: 1,
-          background:
-            'linear-gradient(to bottom, var(--gridkit-border) 0px, var(--gridkit-border) 1px, transparent 1px)',
-        }}
-      >
+          Its top 1px is the last row's separator (painted in CSS). Rendered in both
+          virtual and non-virtual modes so the separator appears with virtualization too. */}
+      <div className="gridkit-fill-row" style={{ display: 'flex', flex: 1 }}>
         <RowSegments
           layout={layout}
           showSpacer={showSpacer}

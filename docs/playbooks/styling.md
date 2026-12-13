@@ -33,12 +33,14 @@ A pinned segment stays fixed only while all of these hold. Breaking one breaks p
 - **Do** render row cells through `RowSegments` (`src/core/table/RowSegments.tsx`) for every body row
   kind, so pinned, loading and fill rows share one structure.
 - **Do** keep pinned segments opaque (`var(--gridkit-background)` under the row tint): centre cells
-  scroll beneath them.
+  scroll beneath them. They also cover whatever the row or grid paints behind them (a background
+  line, a translucent tint), so they must repaint it themselves over an opaque colour. A border on the
+  row itself is not covered.
 - **Don't** add a second scroller inside the body, or split a row into several `role="row"` elements
   ([decisions/0002](../decisions/0002-single-dom-rows-with-sticky-pinning.md)).
 
 Check: the pin matrix (`pnpm test:pin-matrix --check 1`, see [testing.md](testing.md)) covers rules 1–4
-across 560 layouts.
+across 584 layouts, and invariant I12 catches paint a sticky segment hides.
 
 ## Cell content stays on one line
 
