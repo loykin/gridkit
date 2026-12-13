@@ -36,6 +36,12 @@ The monorepo has the library at the root, `playground/` (Vite dev server, also t
   add a guard, special case or second code path on top of it. Before calling a fix done, look for
   the other symptoms of the same cause and cover them with one test that states the rule (for
   example an invariant over combinations) rather than one test per symptom.
+- When a change replaces a structure, list what the old structure guaranteed without saying so (for
+  example: while pinned columns were separate regions, nothing was ever beneath them) and turn each
+  guarantee into a check before the change lands.
+- A change that shows on screen (CSS, paint, position, size) is not done when it looks right in one
+  browser and theme. It is done when the pin matrix (`--check 1`) passes on Chromium and WebKit and
+  `pnpm test:e2e` passes; the matrix includes the MUI theme (translucent borders) and short tables.
 - When code and its documentation disagree, the mismatch is a bug: find the intended behaviour (the
   docs, the original commit and comments, and how comparable libraries such as AG Grid or MUI Data
   Grid define the option) and make the code do it. Never resolve it by documenting what the code
