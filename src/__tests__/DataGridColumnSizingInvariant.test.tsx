@@ -10,7 +10,7 @@
  * the sizing code, so a mismatch between what sizing assumes and what TanStack
  * renders (ids, visibility, minSize/maxSize, meta.minWidth) fails a named case.
  */
-import { render, waitFor } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Table } from '@/core/engine/tanstack/gridKitTable'
 import { DataGrid } from '@/DataGrid'
@@ -65,8 +65,11 @@ function buildColumns(c: Case): DataGridColumnDef<Row>[] {
   ]
 }
 
-/** Minimum rendered width of each visible leaf column, from the options alone. */
-function expectedMinimums(c: Case): {
+/**
+ * Minimum rendered width of each visible leaf column, from the options alone.
+ * `aWidth` is column a's width after the user resized it.
+ */
+function expectedMinimums(c: Case, aWidth?: number): {
   fixed: number
   flexMin: Record<string, number>
   /** Set when every visible flex column has a maxSize: the widest the row can be. */
@@ -75,7 +78,7 @@ function expectedMinimums(c: Case): {
   const visible = (id: string) =>
     !(c.hidden === 'fixed' && id === 'b') && !(c.hidden === 'flex' && id === 'x')
   let fixed = c.selection ? DEFAULT_MIN : 0 // 40px selection column, clamped to the default minSize
-  if (visible('a')) fixed += Math.max(c.bound === 'narrowFixed' ? 40 : 100, DEFAULT_MIN)
+  if (visible('a')) fixed += aWidth ?? Math.max(c.bound === 'narrowFixed' ? 40 : 100, DEFAULT_MIN)
   if (visible('b')) fixed += 120
   const flexMin: Record<string, number> = {}
   if (visible('x')) flexMin.x = DEFAULT_MIN
@@ -96,6 +99,24 @@ for (const idKind of ['plain', 'nested', 'accessorFn'] as const)
 const caseName = (c: Case) =>
   `${c.width}px ids=${c.idKind} hidden=${c.hidden} bound=${c.bound}` +
   `${c.selection ? ' +selection' : ''}${c.grouped ? ' +grouped' : ''}`
+
+async function expectInvariant(table: Table<Row>, c: Case, width: number, aWidth?: number) {
+  const { fixed, flexMin, cappedTotal } = expectedMinimums(c, aWidth)
+  const minTotal = fixed + Object.values(flexMin).reduce((sum, w) => sum + w, 0)
+  const sizes = () =>
+    Object.fromEntries(table.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
+  const total = () => Object.values(sizes()).reduce((sum, w) => sum + w, 0)
+
+  if (minTotal <= width) {
+    const expected = Math.min(width, cappedTotal ?? width)
+    await waitFor(() => expect({ total: total(), sizes: sizes() }).toMatchObject({ total: expected }))
+  } else {
+    await waitFor(() => {
+      const actual = sizes()
+      for (const [id, min] of Object.entries(flexMin)) expect({ id, width: actual[id] }).toEqual({ id, width: min })
+    })
+  }
+}
 
 describe('column sizing invariant', () => {
   let width = 0
@@ -121,21 +142,43 @@ describe('column sizing invariant', () => {
       />,
     )
 
-    const { fixed, flexMin, cappedTotal } = expectedMinimums(c)
-    const minTotal = fixed + Object.values(flexMin).reduce((sum, w) => sum + w, 0)
-    const sizes = () =>
-      Object.fromEntries(table!.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
-    const total = () => Object.values(sizes()).reduce((sum, w) => sum + w, 0)
-
     await waitFor(() => expect(table).toBeDefined())
-    if (minTotal <= c.width) {
-      const expected = Math.min(c.width, cappedTotal ?? c.width)
-      await waitFor(() => expect({ total: total(), sizes: sizes() }).toMatchObject({ total: expected }))
-    } else {
-      await waitFor(() => {
-        const actual = sizes()
-        for (const [id, min] of Object.entries(flexMin)) expect({ id, width: actual[id] }).toEqual({ id, width: min })
-      })
-    }
+    await expectInvariant(table!, c, c.width)
   })
+
+  // After the user drags column a, and after the container grows and shrinks, the
+  // columns that were not resized must still fill the container.
+  const sequenceCases = cases.filter((c) => c.width === 800)
+  it.each(sequenceCases.map((c) => [caseName(c).replace('800px ', ''), c] as const))(
+    'after drag and container resize: %s',
+    async (_name, c) => {
+      width = 800
+      let table: Table<Row> | undefined
+      const grid = () => (
+        <DataGrid
+          data={rows}
+          columns={buildColumns(c)}
+          visibilityState={{ b: c.hidden !== 'fixed', x: c.hidden !== 'flex' }}
+          checkboxConfig={c.selection
+            ? { getRowId: (row) => row.id, selectedIds: new Set(), onSelectAll: () => {}, onSelectOne: () => {} }
+            : undefined}
+          onTableReady={(value) => { table = value }}
+        />
+      )
+      const view = render(grid())
+      await waitFor(() => expect(table).toBeDefined())
+      await expectInvariant(table!, c, 800)
+
+      act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 160 })))
+      await expectInvariant(table!, c, 800, 160)
+
+      width = 1000
+      view.rerender(grid())
+      await expectInvariant(table!, c, 1000, 160)
+
+      width = 500
+      view.rerender(grid())
+      await expectInvariant(table!, c, 500, 160)
+    },
+  )
 })
