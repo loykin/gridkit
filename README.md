@@ -1,15 +1,129 @@
 # @loykin/gridkit
 
-React components for tables, lists, cards and chat timelines, built on
-[TanStack Table](https://tanstack.com/table). All of them take the same column definitions and share
-sorting, filtering, search, pagination, server queries and real-time updates.
+React components that render tables, lists and card grids on top of TanStack Table.
 
-GridKit renders the markup: header, filter controls, rows, pagination, loading and empty states.
-You style it with `--gridkit-*` CSS variables, `classNames` slots or the MUI and shadcn adapters. To
-write the markup yourself, use TanStack Table directly. There is no spreadsheet-style editing or
-copy/paste; for data entry, a spreadsheet grid such as `react-data-grid` fits better.
+TanStack Table manages sorting, filtering and pagination state but renders no markup. GridKit renders
+the header, filter controls, pagination, virtual scrolling, and loading, empty and error states. Column
+definitions, filters, server queries and selection live in one data layer that every view shares, so a
+screen can switch from a table to cards and keep its columns, filters and data fetching unchanged.
 
-[npm](https://www.npmjs.com/package/@loykin/gridkit) · [playground](https://loykin.github.io/gridkit/)
+MIT licensed. React 18 and 19. [npm](https://www.npmjs.com/package/@loykin/gridkit) ·
+[playground](https://loykin.github.io/gridkit/)
+
+## Installation
+
+```bash
+npm install @loykin/gridkit react react-dom @tanstack/react-table @tanstack/react-virtual
+```
+
+`@tanstack/react-table` holds the table state; `@tanstack/react-virtual` renders only the visible rows
+when the height is bounded. Import the stylesheet once, in your app entry point:
+`import '@loykin/gridkit/styles'`.
+
+## Quick Start
+
+```tsx
+// users.tsx
+import { DataGrid, type DataGridColumnDef } from '@loykin/gridkit'
+import '@loykin/gridkit/styles'
+
+type User = {
+  id: number
+  name: string
+  email: string
+}
+
+// TanStack Table column definitions, with GridKit options under `meta`
+export const columns: DataGridColumnDef<User>[] = [
+  { accessorKey: 'id', header: 'ID' },
+  { accessorKey: 'name', header: 'Name' },
+  { accessorKey: 'email', header: 'Email' },
+]
+
+export const rows: User[] = [
+  { id: 1, name: 'Ada Lovelace', email: 'ada@example.com' },
+  { id: 2, name: 'Grace Hopper', email: 'grace@example.com' },
+]
+
+export function UsersTable() {
+  // A fixed height gives the table its own scroll area and turns on virtual scrolling.
+  // Without it, the table grows with its rows.
+  return <DataGrid data={rows} columns={columns} tableHeight={400} />
+}
+```
+
+The same columns and rows as cards, with a search box. The search runs over the `columns` fields:
+
+```tsx
+import { DataGridCard, GlobalSearch } from '@loykin/gridkit'
+import { columns, rows } from './users'
+
+export function UsersCards() {
+  return (
+    <DataGridCard
+      data={rows}
+      columns={columns}
+      headerLeft={(table) => <GlobalSearch table={table} />}
+      // `row` is a TanStack Table row; your data object is `row.original`
+      renderCard={(row) => (
+        <div>
+          <strong>{row.original.name}</strong>
+          <div>{row.original.email}</div>
+        </div>
+      )}
+    />
+  )
+}
+```
+
+## Components
+
+| Component | Renders |
+|---|---|
+| `DataGrid` | Table |
+| `DataGridInfinity` | Table that loads the next page on scroll |
+| `DataGridDrag` | Table with drag-to-reorder rows |
+| `DataGridList` | List with your own item renderer |
+| `DataGridCard` | Responsive card grid |
+| `DataGridChat` | Message timeline that loads older items at the top and stays at the bottom |
+
+In the list, card and chat views you render each item; the columns still define the fields that
+sorting, filters and search use. For a layout none of these covers, `useGridKitView` and
+`GridKitShell` connect your own component to the same data layer.
+
+## Server data and live updates
+
+With `queryMode="backend"`, sorting, column filters, search and pagination are sent to your API as one
+query object, and filter options can be loaded from the server. A `DataStore` applies add, update and
+remove transactions, for example from a WebSocket, and re-evaluates only the changed rows.
+
+## Table capabilities
+
+- Column filters: text, select, multi-select, number, date, date-time, or your own component
+- Global search, multi-column sorting, client or server pagination
+- Column resize, pinning to either side, drag reordering, show/hide
+- Row selection, row action menus, inline cell editing, keyboard navigation
+- Tree rows, grouping, master-detail panels, header groups
+- CSV export and saved preferences (localStorage or your backend)
+
+## Styling
+
+The colours, borders and spacing are `--gridkit-*` CSS variables. In a shadcn/ui app they read your
+shadcn theme variables with no setup. For MUI, wrap the grid in `MuiGridKitProvider` from
+`@loykin/gridkit/adapters/mui` and the controls render as MUI components. Each part of the grid (root,
+header, row, cell and so on) also takes its own class name and inline style, and icons and UI text can
+be replaced.
+
+## AI components
+
+Two components take generated input instead of a `data` array:
+- `GridKitAutoTable` renders a table from JSON a model returns; a JSON Schema for the format is
+  exported.
+- `GridKitTable` takes a JSON query definition and an `executor` function that runs it, and infers the
+  columns from the result.
+
+`DataGridAgentChat` renders the event stream of an AI agent run: messages, tool calls, tool results and
+status.
 
 ## Contents
 
@@ -23,72 +137,6 @@ copy/paste; for data entry, a spreadsheet grid such as `react-data-grid` fits be
 - [Theming and styling](#theming-and-styling)
 - [Props reference](#props-reference)
 - [Migration notes](#migration-notes)
-- [Contributing](#contributing)
-
-## Components
-
-| Component | Renders |
-|---|---|
-| `DataGrid` | Table (`role="table"`); rows are virtualized when the height is bounded (`tableHeight`, `fillContainer` or `fillParent`) |
-| `DataGridInfinity` | Table that loads the next page on scroll |
-| `DataGridDrag` | Table with drag-to-reorder rows (dnd-kit) |
-| `DataGridList` | Your item renderer in a list |
-| `DataGridCard` | Responsive card grid |
-| `DataGridChat` | Message timeline that loads older items at the top and sticks to the bottom |
-| `DataGridAgentChat` | Agent event stream: messages, tool calls, results, artifacts, status |
-| `GridKitAutoTable` | A table from `GridKitTablePayload` JSON, e.g. model output |
-| `GridKitTable` | A table from a query definition and your `executor` function |
-
-Every view's name starts with `DataGrid`, including the list, card and chat views. For a layout none
-of these covers, `useGridKitView` and `GridKitShell` give you the same data layer
-([Custom views](#custom-views)).
-
-Table features: column filters (text, select, multi-select, number, date, date-time, custom), global
-search, sorting, pagination, column resizing, pinning, reordering and visibility, row selection, row
-actions, inline editing, tree rows, grouping, master-detail rows, keyboard navigation, CSV export,
-state persistence and icon overrides.
-
-## Installation
-
-```bash
-npm install @loykin/gridkit
-```
-
-`react`, `react-dom`, `@tanstack/react-table` and `@tanstack/react-virtual` are peer dependencies:
-
-```bash
-npm install react react-dom @tanstack/react-table @tanstack/react-virtual
-```
-
-## Quick Start
-
-```tsx
-import { DataGrid, type DataGridColumnDef } from '@loykin/gridkit'
-import '@loykin/gridkit/styles'
-
-type User = {
-  id: number
-  name: string
-  email: string
-}
-
-const columns: DataGridColumnDef<User>[] = [
-  { accessorKey: 'id', header: 'ID' },
-  { accessorKey: 'name', header: 'Name' },
-  { accessorKey: 'email', header: 'Email' },
-]
-
-const rows: User[] = [
-  { id: 1, name: 'Ada Lovelace', email: 'ada@example.com' },
-  { id: 2, name: 'Grace Hopper', email: 'grace@example.com' },
-]
-
-export function UsersGrid() {
-  return <DataGrid data={rows} columns={columns} tableHeight={400} />
-}
-```
-
-Import the stylesheet once, in your app entry point: `import '@loykin/gridkit/styles'`.
 
 ## Columns
 
@@ -540,7 +588,7 @@ Use `fillContainer` when a grid should fit inside an existing app panel without 
 #### Current Limits
 
 - `DataGridCard` virtualization is opt-in (`enableVirtualization`). For large collections without a fixed height, add app-level paging or infinite loading instead.
-- Inline editing is basic cell editing: double-click enters `meta.editCell`, and the editor must call `onCommit` or `onCancel`. Validation, row edit mode, async save states, and undo/redo are not built in.
+- Inline editing is basic cell editing: double-click enters `meta.editCell`, and the editor must call `onCommit` or `onCancel`. Validation, row edit mode, async save states, undo/redo and copy/paste are not built in.
 - Accessibility is partial. Table roles, `aria-sort`, popover semantics and arrow-key cell navigation are present; screen-reader workflows are not tested.
 - Table rows are virtualized whenever the height is bounded (`tableHeight`, `fillContainer` or `fillParent`). Actual performance depends on cell render cost, filter and sort cost, and whether `data` and `columns` keep stable references.
 

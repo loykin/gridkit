@@ -13,9 +13,13 @@ Write like the TanStack, zustand and date-fns docs: say what a thing is and does
 - Say the limit when there is one ("`DataGridChat` is not virtualized").
 - Vary sentence shape. A list of conditions can be bare noun phrases.
 - Keep one idea per sentence and cut the sentence once it is said.
+- Open the README with what GridKit is for and why someone would pick it: the screens it serves, the
+  problem it removes, how the parts fit. Shortening must not drop that.
 
 ## Don't
 
+- Recommend or compare other libraries, or append caveats and alternatives to an introduction. Real
+  limits go in the "Current Limits" section as facts about GridKit.
 - An em dash that adds a contrast or flourish: "adopt its colours — not fight them". Use a full stop.
   Dashes are fine as an empty table cell.
 - The same opening in every bullet ("You want…", "You need…", "You are…").
