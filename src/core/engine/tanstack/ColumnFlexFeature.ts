@@ -21,6 +21,7 @@ export interface EditCellProps<TData extends RowData, TValue = unknown> {
 
 // ── Declaration merging ───────────────────────────────────────────────────────
 interface ColumnFlexTable {
+  /** Flex widths of the visible leaf columns for a container of the given width. */
   getFlexColumnSizing: (containerWidth: number) => ColumnSizingState
 }
 
@@ -86,7 +87,7 @@ export const ColumnFlexFeature: TableFeature = {
   constructTableAPIs: (table) => {
     assignTableAPIs('columnFlexFeature', table, {
       table_getFlexColumnSizing: { fn: (containerWidth: number): ColumnSizingState => {
-      const columns = (table as unknown as CoreTable<RowData>).getAllLeafColumns()
+      const columns = (table as unknown as CoreTable<RowData>).getVisibleLeafColumns()
       const sizing: ColumnSizingState = {}
 
       const flexCols = columns.filter((col) => col.columnDef.meta?.flex != null)

@@ -1,11 +1,16 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ColumnSizingState } from '@/core/engine/tanstack/gridKitTable'
+import type { ColumnSizingState, Table } from '@/core/engine/tanstack/gridKitTable'
 import { distributeFlexWidth, renderedWidth } from '@/core/engine/tanstack/flexWidth'
-import type { ColumnSizingMode, DataGridColumnDef } from '@/types'
+import type { ColumnSizingMode } from '@/types'
 
 interface UseColumnSizingOptions<T extends object> {
-  columns: DataGridColumnDef<T>[]
+  /**
+   * The table whose columns are sized. Widths are computed from its resolved leaf
+   * columns, so column ids, hidden columns and default column options match what
+   * TanStack renders. Set after the table is created; measure() runs after render.
+   */
+  tableRef: React.RefObject<Table<T> | null>
   containerRef: React.RefObject<HTMLDivElement | null>
   mode: ColumnSizingMode
   initialSizing?: ColumnSizingState
@@ -16,15 +21,6 @@ interface SizingState {
   isSized: boolean
 }
 
-function getLeafColumnDefs<T extends object>(
-  columns: readonly DataGridColumnDef<T>[],
-): DataGridColumnDef<T>[] {
-  return columns.flatMap((col): DataGridColumnDef<T>[] => {
-    const childColumns = 'columns' in col ? col.columns : undefined
-    return childColumns?.length ? getLeafColumnDefs(childColumns) : [col]
-  })
-}
-
 /**
  * Row count threshold above which the virtualizer is automatically enabled,
  * when the table has a fixed height (tableHeight is set).
@@ -32,7 +28,7 @@ function getLeafColumnDefs<T extends object>(
 export const VIRTUAL_THRESHOLD = 100
 
 export function useColumnSizing<T extends object>({
-  columns,
+  tableRef,
   containerRef,
   mode,
   initialSizing,
@@ -42,6 +38,7 @@ export function useColumnSizing<T extends object>({
   const lastContainerWidth = useRef<number>(0)
   const lastFlexFixedWidth = useRef<number | null>(null)
   const lastLayout = useRef<Map<string, string> | null>(null)
+  const lastVisible = useRef<string | null>(null)
   const hasSized = useRef(false)
   const [state, setState] = useState<SizingState>(() => {
     if (initialSizing && Object.keys(initialSizing).length > 0) {
@@ -73,8 +70,6 @@ export function useColumnSizing<T extends object>({
   )
 
   // Stable refs so measure() doesn't need to re-subscribe ResizeObserver
-  const columnsRef = useRef(columns)
-  columnsRef.current = columns
   const modeRef = useRef(mode)
   modeRef.current = mode
   const sizingRef = useRef(state.sizing)
@@ -93,16 +88,16 @@ export function useColumnSizing<T extends object>({
    */
   const measure = useCallback(() => {
     const container = containerRef.current
-    if (!container) return
+    const table = tableRef.current
+    if (!container || !table) return
 
     const containerWidth = container.clientWidth
     if (containerWidth === 0) return
     const prevContainerWidth = lastContainerWidth.current
     lastContainerWidth.current = containerWidth
 
-    const cols = getLeafColumnDefs(columnsRef.current)
-    const getColId = (col: DataGridColumnDef<T>) =>
-      (col.id ?? (col as { accessorKey?: string }).accessorKey) as string
+    const allColumns = table.getAllLeafColumns()
+    const visibleColumns = table.getVisibleLeafColumns()
 
     const previousSizing = sizingRef.current
     const currentSizing: ColumnSizingState = { ...previousSizing }
@@ -114,8 +109,8 @@ export function useColumnSizing<T extends object>({
     // Drop that column's cached width so it gets recomputed below instead of
     // being stuck with a value measured under the old definition.
     const layout = new Map(
-      cols.map((col) => [
-        getColId(col),
+      allColumns.map(({ id, columnDef: col }) => [
+        id,
         JSON.stringify([col.size, col.meta?.flex, col.meta?.minWidth, col.meta?.maxWidth, col.meta?.autoSize]),
       ]),
     )
@@ -131,6 +126,12 @@ export function useColumnSizing<T extends object>({
       }
     }
     lastLayout.current = layout
+
+    // Hiding or showing a column changes the space left for flex columns, but must
+    // not drop cached widths: a hidden column keeps its width for when it returns.
+    const visibleKey = visibleColumns.map((column) => column.id).join('\u0000')
+    const visibilityChanged = lastVisible.current !== null && lastVisible.current !== visibleKey
+    lastVisible.current = visibleKey
 
     // ── Detect user drag-overrides ─────────────────────────────────────────
     for (const [colId, currentSize] of Object.entries(currentSizing)) {
@@ -159,40 +160,39 @@ export function useColumnSizing<T extends object>({
     }
 
     // ── Flex columns: distribute remaining space ───────────────────────────
-    const flexCols = cols.filter((col) => col.meta?.flex != null)
-    if (flexCols.length > 0) {
+    const flexColumns = visibleColumns.filter((column) => column.columnDef.meta?.flex != null)
+    if (flexColumns.length > 0) {
       const containerWidthChanged = Math.abs(containerWidth - prevContainerWidth) > 1
-      const anyUserResized = flexCols.some((col) => userResized.current.has(getColId(col)))
+      const anyUserResized = flexColumns.some((column) => userResized.current.has(column.id))
 
-      const freeCols = flexCols.filter((col) => !userResized.current.has(getColId(col)))
-      const fixedWidth = cols
-        .filter((col) => col.meta?.flex == null)
-        .reduce((sum, col) => {
-          const colId = getColId(col)
-          const colDefSize = typeof col.size === 'number' ? col.size : 150
-          return sum + renderedWidth(col, newSizing[colId] ?? currentSizing[colId] ?? colDefSize)
+      const freeColumns = flexColumns.filter((column) => !userResized.current.has(column.id))
+      const fixedWidth = visibleColumns
+        .filter((column) => column.columnDef.meta?.flex == null)
+        .reduce((sum, { id, columnDef }) => {
+          const colDefSize = typeof columnDef.size === 'number' ? columnDef.size : 150
+          return sum + renderedWidth(columnDef, newSizing[id] ?? currentSizing[id] ?? colDefSize)
         }, 0)
-      const userResizedFlexWidth = flexCols
-        .filter((col) => userResized.current.has(getColId(col)))
-        .reduce((sum, col) => sum + (currentSizing[getColId(col)] ?? 0), 0)
+      const userResizedFlexWidth = flexColumns
+        .filter((column) => userResized.current.has(column.id))
+        .reduce((sum, { id, columnDef }) => sum + renderedWidth(columnDef, currentSizing[id] ?? 0), 0)
       const fixedWidthChanged =
         lastFlexFixedWidth.current !== null && lastFlexFixedWidth.current !== fixedWidth
+      const layoutOrVisibilityChanged = layoutChanged || visibilityChanged
 
-      if (anyUserResized && !containerWidthChanged && !layoutChanged) {
+      if (anyUserResized && !containerWidthChanged && !layoutOrVisibilityChanged) {
         // User manually resized a flex column and container unchanged: freeze flex sizes.
-      } else if (!containerWidthChanged && hasSized.current && !fixedWidthChanged && !layoutChanged) {
+      } else if (!containerWidthChanged && hasSized.current && !fixedWidthChanged && !layoutOrVisibilityChanged) {
         // Container unchanged and fixed column sizes stable: skip redistribution.
       } else {
         lastFlexFixedWidth.current = fixedWidth
         const availableWidth = Math.max(0, containerWidth - fixedWidth - userResizedFlexWidth)
         const widths = distributeFlexWidth(
-          freeCols.filter((col) => getColId(col)),
+          freeColumns.map((column) => column.columnDef),
           availableWidth,
         )
-        freeCols.forEach((col) => {
-          const colId = getColId(col)
-          const width = widths.get(col)
-          if (colId && width !== undefined) newSizing[colId] = width
+        freeColumns.forEach((column) => {
+          const width = widths.get(column.columnDef)
+          if (width !== undefined) newSizing[column.id] = width
         })
       }
     }
@@ -217,7 +217,7 @@ export function useColumnSizing<T extends object>({
         isSized: true,
       }))
     }
-  }, [containerRef])
+  }, [containerRef, tableRef])
 
   // ── ResizeObserver: container width changes (debounced) ────────────────
   const roTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -246,6 +246,7 @@ export function useColumnSizing<T extends object>({
     lastContainerWidth.current = 0
     lastFlexFixedWidth.current = null
     lastLayout.current = null
+    lastVisible.current = null
     sizingRef.current = {}
     hasSized.current = false
     setState({ sizing: {}, isSized: false })

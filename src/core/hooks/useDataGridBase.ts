@@ -5,6 +5,7 @@ import { useDataGridCore } from '@/core/hooks/useDataGridCore'
 import { useColumnSizing } from '@/core/hooks/useColumnSizing'
 import { applyMetaWidthSizing } from '@/features/resizing/applyMetaWidthSizing'
 import { useResolvedGridKitUI } from '@/core/UIAdapterContext'
+import type { Table } from '@/core/engine/tanstack/gridKitTable'
 
 interface UseDataGridBaseOptions<T extends object> extends DataGridBaseProps<T> {
   columns: DataGridColumnDef<T>[]
@@ -84,8 +85,9 @@ export function useDataGridBase<T extends object>(options: UseDataGridBaseOption
     return applyMetaWidthSizing(base)
   }, [columns, checkboxConfig, hasSelectionColumnWidth, selectionColumnWidth])
 
+  const sizingTableRef = useRef<Table<T> | null>(null)
   const { sizing, isSized, setSizing, measure } = useColumnSizing({
-    columns: columnsWithCheckbox,
+    tableRef: sizingTableRef,
     containerRef,
     mode: columnSizingMode,
     initialSizing: columnSizing,
@@ -135,6 +137,7 @@ export function useDataGridBase<T extends object>(options: UseDataGridBaseOption
     setSizing,
   })
 
+  sizingTableRef.current = table
   const rows = table.getRowModel().rows
 
   return { wrapperRef, containerRef, table, rows, isSized, bordered, measure, queryState }

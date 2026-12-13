@@ -161,3 +161,81 @@ describe('useColumnSizing — flex space matches rendered widths', () => {
     await waitFor(() => expect(totalWidth(table!)).toBe(600))
   })
 })
+
+describe('useColumnSizing — sizes the columns the table renders', () => {
+  interface Person {
+    id: string
+    user: { name: string }
+    team: string
+    score: number
+  }
+  const people: Person[] = [{ id: '1', user: { name: 'Ada' }, team: 'x', score: 1 }]
+  const visibleTotal = (table: Table<Person>) =>
+    table.getVisibleLeafColumns().reduce((sum, column) => sum + column.getSize(), 0)
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('applies flex to a nested accessorKey, whose column id is user_name', async () => {
+    let table: Table<Person> | undefined
+    const nested: DataGridColumnDef<Person>[] = [
+      { accessorKey: 'team', size: 100 },
+      { accessorKey: 'user.name', header: 'Name', meta: { flex: 1 } },
+    ]
+    render(<DataGrid data={people} columns={nested} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(table?.getColumn('user_name')?.getSize()).toBe(500))
+  })
+
+  it('applies flex to an accessorFn column identified by its header', async () => {
+    let table: Table<Person> | undefined
+    const byHeader: DataGridColumnDef<Person>[] = [
+      { accessorKey: 'team', size: 100 },
+      { accessorFn: (row) => row.user.name, header: 'Name', meta: { flex: 1 } },
+    ]
+    render(<DataGrid data={people} columns={byHeader} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(table?.getColumn('Name')?.getSize()).toBe(500))
+  })
+
+  it('leaves hidden columns out of the space shared by flex columns', async () => {
+    let table: Table<Person> | undefined
+    const withHidden: DataGridColumnDef<Person>[] = [
+      { accessorKey: 'team', size: 100 },
+      { accessorKey: 'score', size: 100 },
+      { accessorKey: 'id', meta: { flex: 1 } },
+      { accessorKey: 'user.name', header: 'Name', meta: { flex: 1 } },
+    ]
+    render(
+      <DataGrid
+        data={people}
+        columns={withHidden}
+        visibilityState={{ score: false, user_name: false }}
+        onTableReady={(value) => { table = value }}
+      />,
+    )
+    await waitFor(() => expect(table?.getColumn('id')?.getSize()).toBe(500))
+    expect(visibleTotal(table!)).toBe(600)
+  })
+
+  it('shares the space again when a column is hidden or shown, keeping its width', async () => {
+    let table: Table<Person> | undefined
+    const toggled: DataGridColumnDef<Person>[] = [
+      { accessorKey: 'team', size: 100 },
+      { accessorKey: 'score', size: 120 },
+      { accessorKey: 'id', meta: { flex: 1 } },
+    ]
+    render(<DataGrid data={people} columns={toggled} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(table?.getColumn('id')?.getSize()).toBe(380))
+
+    act(() => table!.getColumn('score')!.toggleVisibility(false))
+    await waitFor(() => expect(table?.getColumn('id')?.getSize()).toBe(500))
+
+    act(() => table!.getColumn('score')!.toggleVisibility(true))
+    await waitFor(() => expect(table?.getColumn('id')?.getSize()).toBe(380))
+    expect(table?.getColumn('score')?.getSize()).toBe(120)
+    expect(visibleTotal(table!)).toBe(600)
+  })
+})
