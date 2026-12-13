@@ -748,6 +748,68 @@ test('right-pinned column resizes from the inner edge', async () => {
   await closePage(page)
 })
 
+test('cellOverflow visible lets content paint over the next cells but not over pinned columns', async () => {
+  const page = await newPage()
+  await page.setViewportSize({ width: 900, height: 900 })
+  await page.goto(`${BASE_URL}/__pin-matrix?feature=overflow&pin=r1&rows=5`)
+  const cell = page.locator('[role="gridcell"][data-col-id="role"]').first()
+  await cell.waitFor()
+  await page.mouse.move(0, 0)
+
+  const geometry = await cell.evaluate((el) => {
+    const box = (node) => node.getBoundingClientRect()
+    const row = el.closest('[role="row"]')
+    const span = box(el.firstElementChild)
+    const end = box(row.querySelector(':scope > [data-segment="end"]'))
+    return { cell: box(el).toJSON(), span: span.toJSON(), end: end.toJSON() }
+  })
+  assert.ok(geometry.span.right > geometry.end.left, 'The overflowing content should reach under the end-pinned column')
+
+  // Pixels that change when the overflowing content is hidden are the pixels it paints.
+  const clip = { x: 0, y: Math.floor(geometry.cell.top), width: 900, height: Math.ceil(geometry.cell.height) }
+  const shown = await page.screenshot({ clip })
+  await cell.evaluate((el) => { el.firstElementChild.style.visibility = 'hidden' })
+  const hidden = await page.screenshot({ clip })
+  const painted = await page.evaluate(async ({ a, b, ranges }) => {
+    const load = async (data) => {
+      const image = new globalThis.Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = globalThis.document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return ctx.getImageData(0, 0, canvas.width, canvas.height)
+    }
+    const A = await load(a)
+    const B = await load(b)
+    const count = ([from, to]) => {
+      let n = 0
+      for (let y = 0; y < A.height; y++) {
+        for (let x = Math.ceil(from); x < Math.floor(to); x++) {
+          const k = (y * A.width + x) * 4
+          if (Math.abs(A.data[k] - B.data[k]) + Math.abs(A.data[k + 1] - B.data[k + 1]) + Math.abs(A.data[k + 2] - B.data[k + 2]) > 30) n++
+        }
+      }
+      return n
+    }
+    return Object.fromEntries(Object.entries(ranges).map(([key, range]) => [key, count(range)]))
+  }, {
+    a: shown.toString('base64'),
+    b: hidden.toString('base64'),
+    ranges: {
+      beyondCell: [geometry.cell.right + 2, geometry.end.left - 2],
+      underPinned: [geometry.end.left + 2, Math.min(geometry.end.right, geometry.span.right) - 2],
+    },
+  })
+
+  assert.ok(painted.beyondCell > 0, 'Overflowing content should be visible past the cell edge')
+  assert.equal(painted.underPinned, 0, 'The end-pinned column should cover the overflowing content')
+
+  await closePage(page)
+})
+
 test('row actions menu opens and exposes action items', async () => {
   const page = await newPage()
   page.on('dialog', (dialog) => dialog.dismiss())

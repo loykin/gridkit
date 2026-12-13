@@ -32,6 +32,8 @@ A pinned segment stays fixed only while all of these hold. Breaking one breaks p
 
 - **Do** render row cells through `RowSegments` (`src/core/table/RowSegments.tsx`) for every body row
   kind, so pinned, loading and fill rows share one structure.
+- **Do** paint row backgrounds (base colour, hover tint) on the row and keep cells transparent, so
+  `cellOverflow: 'visible'` content can paint over its neighbours.
 - **Do** keep pinned segments opaque (`var(--gridkit-background)` under the row tint): centre cells
   scroll beneath them. They also cover whatever the row or grid paints behind them (a background
   line, a translucent tint), so they must repaint it themselves over an opaque colour. A border on the

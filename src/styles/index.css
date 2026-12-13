@@ -405,9 +405,6 @@
   padding-bottom: 0;
   font-size: 14px;
 }
-.gridkit-theme-shadcn .gridkit-row {
-  transition: background-color 150ms;
-}
 .gridkit-theme-shadcn .gridkit-row:hover {
   --_row-bg: color-mix(in oklab, var(--gridkit-muted) 50%, transparent);
 }
@@ -722,9 +719,11 @@
   box-shadow: -1px 0 0 0 var(--gridkit-header-border);
 }
 
-/* Opaque base under the row's (possibly translucent) hover tint. */
+/* The row paints its own background (--_row-bg, translucent on hover); cells stay transparent so
+   cellOverflow="visible" content can paint over its neighbours. Sticky segments cover that row
+   paint, so they repaint the row tint over an opaque base. */
 .gridkit-row > [data-segment][data-sticky] {
-  background: var(--gridkit-background);
+  background: linear-gradient(var(--_row-bg), var(--_row-bg)) var(--gridkit-background);
 }
 
 /* The fill row's top 1px is the separator below the last row (which has no border-bottom).
@@ -934,6 +933,7 @@
 .gridkit-row {
   display: flex;
   --_row-bg: var(--gridkit-background);
+  background: var(--_row-bg);
 }
 .gridkit-row:not([data-last="true"]) {
   border-bottom: 1px solid var(--gridkit-border);
@@ -951,7 +951,6 @@
   padding: 4px var(--gridkit-cell-padding-x, 12px);
   font-size: 13px;
   white-space: nowrap;
-  background: var(--_row-bg, var(--gridkit-background));
 }
 .gridkit-cell-text {
   overflow: hidden;
@@ -963,7 +962,7 @@
 }
 .gridkit-cell:focus-visible,
 .gridkit-cell[data-focused="true"] {
-  background: var(--gridkit-cell-focus-background, var(--_row-bg, var(--gridkit-background)));
+  background: var(--gridkit-cell-focus-background, transparent);
   box-shadow: inset 0 0 0 2px var(--gridkit-cell-focus-ring, var(--gridkit-ring));
   position: relative;
   z-index: 1;

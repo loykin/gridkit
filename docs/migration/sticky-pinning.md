@@ -29,6 +29,10 @@ so this note is for applications that style or query the grid's internal element
   centre visible), they temporarily stop sticking and scroll like other columns, so every column stays
   reachable. Pinning state is not changed and sticking resumes when the grid is wide enough. The
   decision is held while a column is being resized.
+- The separator below the last row (when rows do not fill the grid) runs through pinned columns.
+- `meta.cellOverflow: 'visible'` works as documented: content paints over the cells to its right and
+  the rows below. Before, the next cell's background covered it. Pinned columns still cover it.
+- Row hover covers the whole row, including the empty space after the last column.
 
 ## DOM changes
 
@@ -63,5 +67,8 @@ Geometry (position, offsets, widths, flex) and stacking (z-index) are set by the
 stylesheets should only paint (colours, borders, shadows, padding, typography). Overriding geometry from
 CSS fights inline styles and is not supported.
 
-Pinned segments are opaque so centre cells can scroll beneath them. If you set a translucent row
-background, the segment's `background: var(--gridkit-background)` sits underneath it.
+The row paints its own background and cells are transparent. To colour rows, style `.gridkit-row`
+(or `classNames.row` / `styles.row`), not `.gridkit-cell`. Pinned segments are opaque so centre cells
+can scroll beneath them: they paint `var(--gridkit-background)` with the grid's hover tint on top, not
+a background you set on the row, so colour rows through `--gridkit-background` when columns are
+pinned.
