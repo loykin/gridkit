@@ -4,6 +4,7 @@ import { PaginationTab } from './tabs/PaginationTab'
 import { ShowcaseTab } from './tabs/ShowcaseTab'
 import { InfinityTab } from './tabs/InfinityTab'
 import { FixedHeightTab } from './tabs/FixedHeightTab'
+import { ColumnSizingTab } from './tabs/ColumnSizingTab'
 import { FillContainerTab } from './tabs/FillContainerTab'
 import { FillParentTab } from './tabs/FillParentTab'
 import { ViewsFillTab } from './tabs/ViewsFillTab'
@@ -70,6 +71,7 @@ const TABS = [
   { id: 'column-reorder',    label: 'Reorder',           content: <ColumnReorderTab /> },
   { id: 'column-menu',       label: 'Column Menu',       content: <ColumnMenuTab /> },
   { id: 'header-groups',     label: 'Header Groups',     content: <HeaderGroupsTab /> },
+  { id: 'column-sizing',     label: 'Column Sizing',     content: <ColumnSizingTab /> },
   { id: 'filter-icon',       label: 'Filter Icon',       content: <FilterIconTab /> },
   { id: 'selection',         label: 'Row Selection',     content: <SelectionTab /> },
   { id: 'keyboard-nav',      label: 'Keyboard Nav',      content: <KeyboardNavTab /> },
@@ -143,6 +145,7 @@ const NAV: NavGroup[] = [
       { id: 'column-reorder', label: 'Reorder' },
       { id: 'column-menu',    label: 'Column Menu' },
       { id: 'header-groups',  label: 'Header Groups' },
+      { id: 'column-sizing',  label: 'Column Sizing' },
       { id: 'filter-icon',    label: 'Filter Icon' },
     ],
   },

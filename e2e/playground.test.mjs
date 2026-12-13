@@ -136,6 +136,69 @@ test('column resize does not trigger column reorder', async () => {
   await closePage(page)
 })
 
+/** Leaf column widths, clipped text and row fit of the grid inside `section`. */
+async function sizingOf(page, section) {
+  return page.locator(`[data-testid="${section}"] .gridkit-scroll-container`).evaluate((container) => {
+    const widths = {}
+    for (const header of container.querySelectorAll('.gridkit-header-cell[data-col-id]')) {
+      widths[header.dataset.colId] = Math.round(header.getBoundingClientRect().width)
+    }
+    const clipped = {}
+    for (const text of container.querySelectorAll('[data-col-id] .gridkit-cell-text')) {
+      if (text.scrollWidth <= text.clientWidth) continue
+      const id = text.closest('[data-col-id]').dataset.colId
+      clipped[id] = (clipped[id] ?? 0) + 1
+    }
+    const total = Object.values(widths).reduce((sum, width) => sum + width, 0)
+    return { widths, clipped, total, containerWidth: container.clientWidth }
+  })
+}
+
+test('auto column sizing grows every column to its content and still fills the row', async () => {
+  const page = await newPage()
+  await openTab(page, 'Column Sizing')
+  await page.locator('[data-testid="sizing-auto"] [role="row"]').nth(3).waitFor()
+  await page.waitForTimeout(300)
+
+  const { widths, clipped, total, containerWidth } = await sizingOf(page, 'sizing-auto')
+  assert.deepEqual(clipped, {}, `cut-off text in columns ${JSON.stringify(clipped)} (widths ${JSON.stringify(widths)})`)
+  assert.ok(widths.name > 60 && widths.role > 60, `expected Name and Role to grow past 60px: ${JSON.stringify(widths)}`)
+  assert.ok(Math.abs(total - containerWidth) <= 1, `columns ${total}px should fill the ${containerWidth}px row`)
+  await closePage(page)
+})
+
+test('meta.autoSize fits one column and meta.minWidth / maxWidth bound resizing', async () => {
+  const page = await newPage()
+  await openTab(page, 'Column Sizing')
+  await page.locator('[data-testid="sizing-meta"] [role="row"]').nth(3).waitFor()
+  await page.waitForTimeout(300)
+
+  const before = await sizingOf(page, 'sizing-meta')
+  assert.equal(before.clipped.role, undefined, `Role has meta.autoSize but is cut off: ${JSON.stringify(before)}`)
+  assert.ok(before.clipped.department > 0, `Department has no autoSize and should stay at 60px: ${JSON.stringify(before)}`)
+  assert.equal(before.widths.startDate, 120, 'Start Date is capped by meta.maxWidth')
+  assert.ok(Math.abs(before.total - before.containerWidth) <= 1, 'columns should fill the row')
+
+  const drag = async (colId, dx) => {
+    const handle = page.locator(`[data-testid="sizing-meta"] .gridkit-header-cell[data-col-id="${colId}"] .gridkit-resize-handle`)
+    const box = await handle.boundingBox()
+    assert.ok(box)
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+  }
+  await drag('name', -400)
+  await drag('startDate', 300)
+
+  const after = await sizingOf(page, 'sizing-meta')
+  assert.equal(after.widths.name, 140, `Name resized below meta.minWidth: ${JSON.stringify(after.widths)}`)
+  assert.equal(after.widths.startDate, 120, `Start Date resized above meta.maxWidth: ${JSON.stringify(after.widths)}`)
+  assert.ok(Math.abs(after.total - after.containerWidth) <= 1, 'the other flex column should refit the row')
+  await closePage(page)
+})
+
 test('header groups span their leaf header range', async () => {
   const page = await newPage()
   await openTab(page, 'Header Groups')
