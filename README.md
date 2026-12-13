@@ -7,6 +7,8 @@ the header, filter controls, pagination, virtual scrolling, and loading, empty a
 definitions, filters, server queries and selection live in one data layer that every view shares, so a
 screen can switch from a table to cards and keep its columns, filters and data fetching unchanged.
 
+![Views (table, list, card, chat, custom) on GridKitShell and one shared data layer, fed by a data array, a DataStore or a backend query](https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/architecture.svg)
+
 MIT licensed. React 18 and 19. [npm](https://www.npmjs.com/package/@loykin/gridkit) ·
 [playground](https://loykin.github.io/gridkit/)
 

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 236" width="680" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <style>
+    text { fill: #1f2328; }
+    .ln { stroke: #1f2328; stroke-opacity: .4; fill: none; }
+    .box { fill: #64748b; fill-opacity: .12; stroke: #64748b; stroke-opacity: .7; }
+    .core { fill: #0d9488; fill-opacity: .14; stroke: #0d9488; }
+    .sub { font-size: 8.5px; fill-opacity: .75; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3; }
+      .ln { stroke: #e6edf3; }
+    }
+  </style>
+
+  <!-- Views -->
+  <rect class="box" x="3" y="8" width="62" height="32" rx="5"/>
+  <text x="34" y="28" font-size="11" text-anchor="middle">Table</text>
+  <rect class="box" x="71" y="8" width="62" height="32" rx="5"/>
+  <text x="102" y="28" font-size="11" text-anchor="middle">List</text>
+  <rect class="box" x="139" y="8" width="62" height="32" rx="5"/>
+  <text x="170" y="28" font-size="11" text-anchor="middle">Card</text>
+  <rect class="box" x="207" y="8" width="62" height="32" rx="5"/>
+  <text x="238" y="28" font-size="11" text-anchor="middle">Chat</text>
+  <rect class="box" x="275" y="8" width="62" height="32" rx="5"/>
+  <text x="306" y="28" font-size="11" text-anchor="middle">Custom</text>
+
+  <path class="ln" d="M34 40 V55 H238 V40 M102 40 V55 M170 40 V55 M136 55 V68"/>
+  <path class="ln" d="M306 40 V128"/>
+
+  <!-- Shell -->
+  <rect class="box" x="3" y="68" width="266" height="40" rx="6"/>
+  <text x="136" y="85" font-size="11.5" text-anchor="middle">GridKitShell</text>
+  <text class="sub" x="136" y="99" text-anchor="middle">toolbar · pagination · loading / empty / error</text>
+
+  <path class="ln" d="M136 108 V128"/>
+
+  <!-- Shared data layer -->
+  <rect class="core" x="3" y="128" width="334" height="42" rx="6"/>
+  <text x="170" y="145" font-size="12" font-weight="600" text-anchor="middle">Shared data layer (TanStack Table state)</text>
+  <text class="sub" x="170" y="160" text-anchor="middle">columns · sorting · filters · search · pagination · selection</text>
+
+  <path class="ln" d="M170 170 V180 M58 190 V180 H282 V190 M170 180 V190"/>
+
+  <!-- Sources -->
+  <rect class="box" x="5" y="190" width="106" height="40" rx="5"/>
+  <text x="58" y="207" font-size="11" text-anchor="middle">data array</text>
+  <text class="sub" x="58" y="221" text-anchor="middle">local rows</text>
+  <rect class="box" x="117" y="190" width="106" height="40" rx="5"/>
+  <text x="170" y="207" font-size="11" text-anchor="middle">DataStore</text>
+  <text class="sub" x="170" y="221" text-anchor="middle">real-time updates</text>
+  <rect class="box" x="229" y="190" width="106" height="40" rx="5"/>
+  <text x="282" y="207" font-size="11" text-anchor="middle">Backend query</text>
+  <text class="sub" x="282" y="221" text-anchor="middle">your API</text>
+</svg>
