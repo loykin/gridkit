@@ -29,9 +29,8 @@ describe('distributeFlexWidth', () => {
     expect(widths).toEqual([60, 270, 270])
   })
 
-  it('honours minSize and meta.minWidth the same way', () => {
+  it('honours minSize', () => {
     expect(widthsOf([{ minSize: 300, meta: { flex: 1 } }, { meta: { flex: 1 } }], 400)).toEqual([300, 100])
-    expect(widthsOf([{ meta: { flex: 1, minWidth: 300 } }, { meta: { flex: 1 } }], 400)).toEqual([300, 100])
   })
 
   it('gives the space a column cannot take because of maxSize to the others', () => {

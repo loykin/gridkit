@@ -310,9 +310,9 @@ Group header resize is intentionally disabled. Group header width is always the 
 |---|---|---|
 | `flex` | `number` | Flex ratio; distributes remaining container width proportionally. A flex column the user resizes keeps that width, and the other flex columns share what is left |
 | `width` | `number` | Fixed preferred column width in px |
-| `autoSize` | `boolean` | Auto-fit column width to content via canvas text measurement |
-| `minWidth` | `number` | Minimum column width in px |
-| `maxWidth` | `number` | Maximum column width in px |
+| `autoSize` | `boolean` | Grow the column to fit its rendered content, as `columnSizingMode="auto"` does for every column. Ignored on flex columns |
+| `minWidth` | `number` | Minimum column width in px, also when the user resizes. Same as TanStack `minSize` |
+| `maxWidth` | `number` | Maximum column width in px, also when the user resizes. Same as TanStack `maxSize` |
 | `align` | `'left' \| 'center' \| 'right'` | Body cell alignment and default leaf header alignment |
 | `headerAlign` | `'left' \| 'center' \| 'right'` | Override leaf header label and sort icon alignment; defaults to `align`. Filter, pin, and menu buttons keep their existing positions. |
 | `pin` | `'left' \| 'right'` | Pin column at definition level |

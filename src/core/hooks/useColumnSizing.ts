@@ -68,10 +68,12 @@ function contentWidth(cell: HTMLElement): number {
 /** The parts of a column definition that decide its width. */
 function sizingDefinition(columnDef: {
   size?: number
-  meta?: { flex?: unknown; minWidth?: unknown; maxWidth?: unknown; autoSize?: unknown }
+  minSize?: number
+  maxSize?: number
+  meta?: { flex?: unknown; autoSize?: unknown }
 }): string {
   const { meta } = columnDef
-  return JSON.stringify([columnDef.size, meta?.flex, meta?.minWidth, meta?.maxWidth, meta?.autoSize])
+  return JSON.stringify([columnDef.size, columnDef.minSize, columnDef.maxSize, meta?.flex, meta?.autoSize])
 }
 
 /**
@@ -120,8 +122,8 @@ export function useColumnSizing<T extends object>({
   /**
    * Recomputes measured and flex widths. DataGridTableView calls it after each render
    * (except mid-drag), and a ResizeObserver calls it when the container width changes.
-   * `auto` mode measures each `[data-col-id]` cell's content and grows a column whose
-   * content is cut off. Flex columns share the container width left by the other columns
+   * Content-fitted columns (`auto` mode, or `meta.autoSize`) measure each `[data-col-id]`
+   * cell's content and grow when it is cut off. Flex columns share the container width left by the other columns
    * in every mode.
    */
   const measure = useCallback(() => {
@@ -149,11 +151,18 @@ export function useColumnSizing<T extends object>({
     }
     definitions.current = nextDefinitions
 
-    if (modeRef.current === 'auto') {
+    // Content-fitted columns: every column in `auto` mode, else those with meta.autoSize.
+    const fitted = new Set(
+      table
+        .getAllLeafColumns()
+        .filter((column) => modeRef.current === 'auto' || column.columnDef.meta?.autoSize)
+        .map((column) => column.id),
+    )
+    if (fitted.size > 0) {
       const grown: ColumnSizingState = {}
       container.querySelectorAll<HTMLElement>('[data-col-id]').forEach((cell) => {
         const id = cell.dataset.colId
-        if (!id || id in user) return
+        if (!id || !fitted.has(id) || id in user) return
         const width = contentWidth(cell)
         if (width > (grown[id] ?? measured[id] ?? 0)) grown[id] = width
       })

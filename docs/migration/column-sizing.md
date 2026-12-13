@@ -27,3 +27,11 @@ the row.
   shift by a few pixels.
 - When the user resizes a flex column, the other flex columns refit right away. They used to keep
   their widths, and the row overflowed or left a gap, until the container size changed.
+
+## Column `meta` width options
+
+- `meta.minWidth` and `meta.maxWidth` now bound every column, also fixed ones and also when the user
+  resizes (they are the same as TanStack `minSize` and `maxSize`; with both set, the tighter wins).
+  Before, `minWidth` bounded only flex columns, and `maxWidth` had no effect.
+- `meta.autoSize` now works: the column grows to fit its rendered content, as
+  `columnSizingMode="auto"` does for every column. It had no effect before. Flex columns ignore it.

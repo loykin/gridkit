@@ -5,7 +5,7 @@ export const DEFAULT_MIN_COLUMN_SIZE = 60
 export interface FlexWidthColumn {
   minSize?: number
   maxSize?: number
-  meta?: { flex?: number; minWidth?: number }
+  meta?: { flex?: number }
 }
 
 /**
@@ -19,10 +19,6 @@ export function renderedWidth(col: FlexWidthColumn, width: number): number {
   return Math.min(Math.max(width, min), max)
 }
 
-/** Width of a flex column after its `meta.minWidth` floor and its minSize/maxSize. */
-function boundFlexWidth(col: FlexWidthColumn, width: number): number {
-  return renderedWidth(col, Math.max(col.meta?.minWidth ?? DEFAULT_MIN_COLUMN_SIZE, width))
-}
 
 /**
  * Shares `available` among flex columns by their `meta.flex` ratio, resolving bounds the
@@ -50,7 +46,7 @@ export function distributeFlexWidth<C extends FlexWidthColumn>(
     const violations = new Map(
       pending.map((col) => {
         const share = shareOf(col, flexSum)
-        return [col, boundFlexWidth(col, share) - share] as const
+        return [col, renderedWidth(col, share) - share] as const
       }),
     )
     const totalViolation = [...violations.values()].reduce((sum, v) => sum + v, 0)
@@ -60,7 +56,7 @@ export function distributeFlexWidth<C extends FlexWidthColumn>(
     })
     if (frozen.length === 0) break
     for (const col of frozen) {
-      const width = boundFlexWidth(col, shareOf(col, flexSum))
+      const width = renderedWidth(col, shareOf(col, flexSum))
       widths.set(col, width)
       remaining -= width
     }
@@ -72,7 +68,7 @@ export function distributeFlexWidth<C extends FlexWidthColumn>(
   pending.forEach((col, i) => {
     const isLast = i === pending.length - 1
     const raw = isLast ? remaining - distributed : Math.floor(shareOf(col, flexSum))
-    const width = boundFlexWidth(col, raw)
+    const width = renderedWidth(col, raw)
     widths.set(col, width)
     distributed += width
   })

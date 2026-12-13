@@ -3,7 +3,7 @@ import type { DataGridBaseProps, DataGridColumnDef, DataGridPaginationConfig } f
 import { createCheckboxColumn } from '@/features/selection/CheckboxColumn'
 import { useDataGridCore } from '@/core/hooks/useDataGridCore'
 import { useColumnSizing } from '@/core/hooks/useColumnSizing'
-import { applyMetaWidthSizing } from '@/features/resizing/applyMetaWidthSizing'
+import { applyMetaSizing } from '@/features/resizing/applyMetaSizing'
 import { useResolvedGridKitUI } from '@/core/UIAdapterContext'
 import type { Table } from '@/core/engine/tanstack/gridKitTable'
 
@@ -82,7 +82,7 @@ export function useDataGridBase<T extends object>(options: UseDataGridBaseOption
           ...columns,
         ]
       : columns
-    return applyMetaWidthSizing(base)
+    return applyMetaSizing(base)
   }, [columns, checkboxConfig, hasSelectionColumnWidth, selectionColumnWidth])
 
   const sizingTableRef = useRef<Table<T> | null>(null)

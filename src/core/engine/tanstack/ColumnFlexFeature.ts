@@ -45,9 +45,14 @@ declare module '@tanstack/react-table' {
     flex?: number
     /** Fixed preferred column width in px. Mirrors TanStack's column size metadata used by examples. */
     width?: number
-    /** Auto-fit to content width via canvas text measurement */
+    /**
+     * Grow the column to fit its rendered content, as `columnSizingMode="auto"` does for
+     * every column. A flex column shares the container instead.
+     */
     autoSize?: boolean
+    /** Minimum width in px; maps onto `minSize` (the tighter of the two wins). */
     minWidth?: number
+    /** Maximum width in px; maps onto `maxSize` (the tighter of the two wins). */
     maxWidth?: number
     align?: 'left' | 'center' | 'right'
     /** Leaf header alignment. Falls back to align when omitted. */
