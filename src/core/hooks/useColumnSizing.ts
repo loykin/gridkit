@@ -52,15 +52,17 @@ export function useColumnSizing<T extends object>({
   })
 
   // Expose a setSizing that matches Dispatch<SetStateAction<ColumnSizingState>>
-  // so TanStack's onColumnSizingChange can call it directly.
+  // so TanStack's onColumnSizingChange can call it directly. TanStack passes the whole
+  // sizing state, including widths measure() computed, so only the columns whose width
+  // actually changes become user-sized; the others keep following flex and auto sizing.
   const setSizing: React.Dispatch<React.SetStateAction<ColumnSizingState>> = useCallback(
     (updater) => {
       setState((prev) => ({
         ...prev,
         sizing: (() => {
           const next = typeof updater === 'function' ? updater(prev.sizing) : updater
-          for (const colId of Object.keys(next)) {
-            userResized.current.add(colId)
+          for (const [colId, width] of Object.entries(next)) {
+            if (prev.sizing[colId] !== width) userResized.current.add(colId)
           }
           return next
         })(),
@@ -253,5 +255,25 @@ export function useColumnSizing<T extends object>({
     measure()
   }, [measure])
 
-  return { sizing: state.sizing, isSized: state.isSized, setSizing, resetSizing, measure }
+  // Widths the user set (drag, initialSizing, restored state). Persist these, not the
+  // computed flex/auto widths: restoring a computed width would pin the column to it.
+  const userSizingRef = useRef<ColumnSizingState>({})
+  const userSizing: ColumnSizingState = {}
+  for (const [colId, width] of Object.entries(state.sizing)) {
+    if (userResized.current.has(colId)) userSizing[colId] = width
+  }
+  const previousUserSizing = userSizingRef.current
+  const userSizingChanged =
+    Object.keys(userSizing).length !== Object.keys(previousUserSizing).length ||
+    Object.entries(userSizing).some(([colId, width]) => previousUserSizing[colId] !== width)
+  if (userSizingChanged) userSizingRef.current = userSizing
+
+  return {
+    sizing: state.sizing,
+    userSizing: userSizingRef.current,
+    isSized: state.isSized,
+    setSizing,
+    resetSizing,
+    measure,
+  }
 }

@@ -72,6 +72,8 @@ interface UseDataGridCoreOptions<T extends object> extends Pick<
   getRowId?: (originalRow: T, index: number) => string
   pagination?: DataGridPaginationConfig
   sizing: ColumnSizingState
+  /** The user-set subset of `sizing`; this is what state persistence saves. */
+  userSizing: ColumnSizingState
   setSizing: React.Dispatch<React.SetStateAction<ColumnSizingState>>
 }
 
@@ -115,6 +117,7 @@ export function useDataGridCore<T extends object>({
   onColumnVisibilityChange,
   onColumnPinningChange,
   sizing,
+  userSizing,
   setSizing,
 }: UseDataGridCoreOptions<T>) {
   const enablePagination = !!pagination
@@ -165,7 +168,7 @@ export function useDataGridCore<T extends object>({
   paginationStateRef.current = paginationState
 
   const persistedState = useMemo(() => ({
-    sizing,
+    sizing: userSizing,
     columnOrder,
     columnPinning,
     columnVisibility: effectiveColumnVisibility,
@@ -174,7 +177,7 @@ export function useDataGridCore<T extends object>({
     globalFilter: effectiveGlobalFilter,
     pageSize: effectivePaginationState.pageSize,
   }), [
-    sizing,
+    userSizing,
     columnOrder,
     columnPinning,
     effectiveColumnVisibility,

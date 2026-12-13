@@ -86,7 +86,7 @@ export function useDataGridBase<T extends object>(options: UseDataGridBaseOption
   }, [columns, checkboxConfig, hasSelectionColumnWidth, selectionColumnWidth])
 
   const sizingTableRef = useRef<Table<T> | null>(null)
-  const { sizing, isSized, setSizing, measure } = useColumnSizing({
+  const { sizing, userSizing, isSized, setSizing, measure } = useColumnSizing({
     tableRef: sizingTableRef,
     containerRef,
     mode: columnSizingMode,
@@ -134,6 +134,7 @@ export function useDataGridBase<T extends object>(options: UseDataGridBaseOption
     enableColumnPinning,
     onColumnPinningChange,
     sizing,
+    userSizing,
     setSizing,
   })
 

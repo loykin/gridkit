@@ -239,3 +239,90 @@ describe('useColumnSizing — sizes the columns the table renders', () => {
     expect(visibleTotal(table!)).toBe(600)
   })
 })
+
+describe('useColumnSizing — user widths', () => {
+  interface Item {
+    a: string
+    x: string
+    y: string
+  }
+  const items: Item[] = [{ a: 'a', x: 'x', y: 'y' }]
+  const itemColumns: DataGridColumnDef<Item>[] = [
+    { accessorKey: 'a', size: 100 },
+    { accessorKey: 'x', meta: { flex: 1 } },
+    { accessorKey: 'y', meta: { flex: 2 } },
+  ]
+  const totalOf = (table: Table<Item>) =>
+    table.getVisibleLeafColumns().reduce((sum, column) => sum + column.getSize(), 0)
+  let width = 600
+
+  beforeEach(() => {
+    width = 600
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('refits the flex columns when a fixed column is dragged', async () => {
+    let table: Table<Item> | undefined
+    render(<DataGrid data={items} columns={itemColumns} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+
+    act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 160 })))
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+    expect(table!.getColumn('a')!.getSize()).toBe(160)
+  })
+
+  it('keeps a dragged flex column and refits the others when the container changes', async () => {
+    let table: Table<Item> | undefined
+    const grid = () => <DataGrid data={items} columns={itemColumns} onTableReady={(value) => { table = value }} />
+    const view = render(grid())
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+
+    act(() => table!.setColumnSizing((previous) => ({ ...previous, x: 200 })))
+    await waitFor(() => expect(table!.getColumn('x')!.getSize()).toBe(200))
+
+    width = 900
+    view.rerender(grid())
+    await waitFor(() => expect(totalOf(table!)).toBe(900))
+    expect(table!.getColumn('x')!.getSize()).toBe(200)
+  })
+
+  it('persists only the widths the user set, so a restored grid still fits a new width', async () => {
+    const store: Record<string, { columnSizing?: Record<string, number> }> = {}
+    const statePersistence = {
+      debounce: 0,
+      load: (key: string) => store[key],
+      save: (key: string, state: { columnSizing?: Record<string, number> }) => { store[key] = state },
+    }
+    let table: Table<Item> | undefined
+    const first = render(
+      <DataGrid
+        data={items}
+        columns={itemColumns}
+        tableKey="sizing"
+        statePersistence={statePersistence}
+        onTableReady={(value) => { table = value }}
+      />,
+    )
+    await waitFor(() => expect(totalOf(table!)).toBe(600))
+    act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 160 })))
+    await waitFor(() => expect(store.sizing?.columnSizing).toEqual({ a: 160 }))
+    first.unmount()
+
+    width = 900
+    let restored: Table<Item> | undefined
+    render(
+      <DataGrid
+        data={items}
+        columns={itemColumns}
+        tableKey="sizing"
+        statePersistence={statePersistence}
+        onTableReady={(value) => { restored = value }}
+      />,
+    )
+    await waitFor(() => expect(restored!.getColumn('a')!.getSize()).toBe(160))
+    await waitFor(() => expect(totalOf(restored!)).toBe(900))
+  })
+})
