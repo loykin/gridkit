@@ -30,6 +30,12 @@ The monorepo has the library at the root, `playground/` (Vite dev server, also t
 
 - Design before code when a change crosses layers or changes a contract: write a proposal in
   [docs/design/](../design/README.md).
+- Fix a bug where its cause lives, not where it shows. When the cause is a wrong structure (state
+  kept in two places, a value derived by hand that the owner already knows, history kept to decide
+  what can be computed), replace that structure and remove the old path in the same change. Do not
+  add a guard, special case or second code path on top of it. Before calling a fix done, look for
+  the other symptoms of the same cause and cover them with one test that states the rule (for
+  example an invariant over combinations) rather than one test per symptom.
 - Comments only where the *why* is not obvious.
 - Working notes (plans, reports, scratch) go in `.working/`, which is gitignored. Code and docs never
   link to it.
