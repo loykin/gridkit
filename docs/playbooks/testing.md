@@ -17,6 +17,13 @@ Also run `pnpm test:pin-matrix --check 1` when the change touches table layout, 
 row rendering or `index.css`, and `pnpm build && pnpm test:consumer` when it touches exports or
 packaging.
 
+## Documented options
+
+Every option in the README (props, `meta` fields, component slots) has at least one test of its
+behaviour, in the test file of its feature or, when it has none, in
+`src/__tests__/DataGridDocumentedOptions.test.tsx`. When you add or change an option, add or update
+that test in the same change. An option that only reaches the types and the README is a bug.
+
 ## Which layer tests what
 
 | Suite | Command | Use for |

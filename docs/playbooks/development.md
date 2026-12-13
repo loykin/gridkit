@@ -36,6 +36,10 @@ The monorepo has the library at the root, `playground/` (Vite dev server, also t
   add a guard, special case or second code path on top of it. Before calling a fix done, look for
   the other symptoms of the same cause and cover them with one test that states the rule (for
   example an invariant over combinations) rather than one test per symptom.
+- When code and its documentation disagree, the mismatch is a bug: find the intended behaviour (the
+  docs, the original commit and comments, and how comparable libraries such as AG Grid or MUI Data
+  Grid define the option) and make the code do it. Never resolve it by documenting what the code
+  happens to do, and never keep two option values that behave the same.
 - Comments only where the *why* is not obvious.
 - Working notes (plans, reports, scratch) go in `.working/`, which is gitignored. Code and docs never
   link to it.
