@@ -78,9 +78,12 @@ declare module '@tanstack/react-table' {
 
 }
 
+/** Default `minSize` of every column; TanStack clamps rendered widths to it. */
+export const DEFAULT_MIN_COLUMN_SIZE = 60
+
 // ── Feature ───────────────────────────────────────────────────────────────────
 export const ColumnFlexFeature: TableFeature = {
-  getDefaultColumnDef: () => ({ minSize: 60, cell: defaultCell }),
+  getDefaultColumnDef: () => ({ minSize: DEFAULT_MIN_COLUMN_SIZE, cell: defaultCell }),
 
   constructTableAPIs: (table) => {
     assignTableAPIs('columnFlexFeature', table, {

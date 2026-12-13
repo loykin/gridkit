@@ -90,3 +90,45 @@ describe('useColumnSizing — runtime flex/pin definition changes', () => {
     await waitFor(() => expect(table?.getColumn('a')?.getSize()).toBe(280))
   })
 })
+
+describe('useColumnSizing — flex space matches rendered widths', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const totalWidth = (table: Table<Row>) =>
+    table.getVisibleLeafColumns().reduce((sum, column) => sum + column.getSize(), 0)
+
+  it('fills the container exactly when a fixed column is narrower than the default minSize', async () => {
+    let table: Table<Row> | undefined
+    const narrow: DataGridColumnDef<Row>[] = [
+      { accessorKey: 'fixed', id: 'fixed', size: 40 },
+      { accessorKey: 'a', id: 'a', meta: { flex: 1 } },
+    ]
+    render(<DataGrid data={rows} columns={narrow} onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(table?.getColumn('a')?.getSize()).toBe(540))
+    expect(table?.getColumn('fixed')?.getSize()).toBe(60)
+    expect(totalWidth(table!)).toBe(600)
+  })
+
+  it('fills the container exactly with the selection column', async () => {
+    let table: Table<Row> | undefined
+    render(
+      <DataGrid
+        data={rows}
+        columns={columns(1)}
+        checkboxConfig={{
+          getRowId: (row) => row.a,
+          selectedIds: new Set(),
+          onSelectAll: () => {},
+          onSelectOne: () => {},
+        }}
+        onTableReady={(value) => { table = value }}
+      />,
+    )
+    await waitFor(() => expect(totalWidth(table!)).toBe(600))
+  })
+})

@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ColumnSizingState } from '@/core/engine/tanstack/gridKitTable'
+import { DEFAULT_MIN_COLUMN_SIZE } from '@/core/engine/tanstack/ColumnFlexFeature'
 import type { ColumnSizingMode, DataGridColumnDef } from '@/types'
 
 interface UseColumnSizingOptions<T extends object> {
@@ -22,6 +23,18 @@ function getLeafColumnDefs<T extends object>(
     const childColumns = 'columns' in col ? col.columns : undefined
     return childColumns?.length ? getLeafColumnDefs(childColumns) : [col]
   })
+}
+
+/**
+ * The width TanStack renders for a column: its size clamped to minSize/maxSize.
+ * Flex distribution must use the same value, or a column whose `size` is below
+ * the default `minSize` (e.g. the 40px selection column) renders wider than the
+ * space reserved for it and the row overflows the container.
+ */
+function renderedWidth<T extends object>(col: DataGridColumnDef<T>, width: number): number {
+  const min = col.minSize ?? DEFAULT_MIN_COLUMN_SIZE
+  const max = col.maxSize ?? Number.MAX_SAFE_INTEGER
+  return Math.min(Math.max(width, min), max)
 }
 
 /**
@@ -170,7 +183,7 @@ export function useColumnSizing<T extends object>({
         .reduce((sum, col) => {
           const colId = getColId(col)
           const colDefSize = typeof col.size === 'number' ? col.size : 150
-          return sum + (newSizing[colId] ?? currentSizing[colId] ?? colDefSize)
+          return sum + renderedWidth(col, newSizing[colId] ?? currentSizing[colId] ?? colDefSize)
         }, 0)
       const userResizedFlexWidth = flexCols
         .filter((col) => userResized.current.has(getColId(col)))
