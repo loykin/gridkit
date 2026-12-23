@@ -137,8 +137,8 @@ export function useColumnSizing<T extends object>({
   }, [])
 
   /**
-   * Recomputes measured and flex widths. DataGridTableView calls it after each render
-   * (except mid-drag), and a ResizeObserver calls it when the container width changes.
+   * Recomputes measured and flex widths. DataGridTableView calls it after each render,
+   * before paint, and a ResizeObserver calls it when the container width changes.
    * Each column's width comes from widthSource(): content-fitted columns measure each
    * `[data-col-id]` cell's content and grow when it is cut off; flex columns share the
    * container width left by the other columns.

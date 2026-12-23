@@ -894,3 +894,72 @@ test('master-detail rows expand and collapse detail panels', async () => {
   })
   await closePage(page)
 })
+
+/** Drags a harness column's resize handle and returns the leaf widths before, during and after. */
+async function dragHarnessColumn(query, colId, dx, { touch = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: 900, height: 900 }, hasTouch: touch })
+  const page = await context.newPage()
+  await page.goto(`${BASE_URL}/__pin-matrix?narrow=1&rows=5&${query}`)
+  await page.locator('[role="gridcell"]').first().waitFor()
+  await page.waitForTimeout(300)
+
+  const snapshot = () =>
+    page.locator('.gridkit-header').evaluate((header) => {
+      const widths = {}
+      for (const cell of header.querySelectorAll('[role="columnheader"][data-col-id]')) {
+        widths[cell.dataset.colId] = Math.round(cell.getBoundingClientRect().width)
+      }
+      return { widths, resizing: !!header.querySelector('[data-resizing="true"]') }
+    })
+  const box = await page.locator(`[role="columnheader"][data-col-id="${colId}"] .gridkit-resize-handle`).boundingBox()
+  assert.ok(box)
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+
+  const cdp = touch ? await context.newCDPSession(page) : undefined
+  const touchEvent = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const before = await snapshot()
+  if (touch) {
+    await touchEvent('touchStart', [{ x, y }])
+    for (let step = 1; step <= 4; step++) await touchEvent('touchMove', [{ x: x + (dx * step) / 4, y }])
+  } else {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 4 })
+  }
+  await page.waitForTimeout(150)
+  const during = await snapshot()
+  if (touch) await touchEvent('touchEnd', [])
+  else await page.mouse.up()
+  await page.waitForTimeout(300)
+  const after = await snapshot()
+  await context.close()
+  return { before, during, after }
+}
+
+test('flex columns refit during a column resize, not on release', async () => {
+  for (const [colId, query] of [['id', ''], ['status', ''], ['reset', '&pin=r1']]) {
+    const { before, during, after } = await dragHarnessColumn(`sizing=flex${query}`, colId, colId === 'reset' ? -60 : 60)
+    const total = (widths) => Object.values(widths).reduce((sum, width) => sum + width, 0)
+    assert.equal(during.widths[colId], before.widths[colId] + 60)
+    assert.equal(during.resizing, true, `${colId} should be marked as resizing`)
+    assert.deepEqual(after.widths, during.widths, `${colId}: widths changed on release`)
+    assert.ok(Math.abs(total(during.widths) - total(before.widths)) <= 1, `${colId}: the row should stay filled`)
+    assert.equal(after.resizing, false)
+  }
+})
+
+test('columnResizeMode onEnd resizes on release, for end-pinned columns too', async () => {
+  for (const [colId, query, dx] of [['id', '', 60], ['reset', '&pin=r1', -60]]) {
+    const { before, during, after } = await dragHarnessColumn(`resize=onEnd${query}`, colId, dx)
+    assert.deepEqual(during.widths, before.widths, `${colId} resized before release`)
+    assert.equal(after.widths[colId], before.widths[colId] + 60)
+  }
+})
+
+test('touch resizes a column toward the drag, for end-pinned columns too', async () => {
+  for (const [colId, query, dx] of [['id', '', 60], ['reset', '&pin=r1', -60]]) {
+    const { before, after } = await dragHarnessColumn(`sizing=fixed${query}`, colId, dx, { touch: true })
+    assert.equal(after.widths[colId], before.widths[colId] + 60)
+  }
+})

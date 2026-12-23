@@ -27,6 +27,8 @@ import { createMuiAdapter } from '@loykin/gridkit/adapters/mui'
  *            overflow | actions | infinity
  *   theme    default | mui
  *   rows     data row count (default 60)
+ *   sizing   fixed | flex | auto   columnSizingMode; name and status are flex columns unless fixed
+ *   resize   onChange | onEnd      columnResizeMode
  */
 
 interface MatrixRow {
@@ -80,6 +82,8 @@ const PIN_SETS: Record<string, { start: string[]; end: string[] }> = {
   wide: { start: ['id', 'name', 'department', 'role', 'description'], end: ['reset'] },
 }
 
+const FLEX: Record<string, number> = { name: 2, status: 1 }
+
 function TextEditor({ value, onCommit, onCancel }: EditCellProps<MatrixRow, unknown>) {
   const [draft, setDraft] = useState(String(value ?? ''))
   return (
@@ -106,6 +110,8 @@ export function PinMatrixHarness() {
   const narrow = params.get('narrow') === '1'
   const feature = params.get('feature') ?? 'none'
   const theme = params.get('theme') ?? 'default'
+  const sizing = (params.get('sizing') ?? 'fixed') as 'fixed' | 'flex' | 'auto'
+  const resize = (params.get('resize') ?? 'onChange') as 'onChange' | 'onEnd'
 
   const pins = PIN_SETS[pin] ?? PIN_SETS.none!
   const wrapCenter = content === 'wrap-center' || content === 'wrap-both'
@@ -143,6 +149,7 @@ export function PinMatrixHarness() {
       ...extra,
       meta: {
         wrap: wraps(id) || undefined,
+        ...(sizing !== 'fixed' && FLEX[id] ? { flex: FLEX[id] } : {}),
         ...(feature === 'edit' && id === 'name' ? { editCell: (p) => <TextEditor {...p} /> } : {}),
         ...(feature === 'overflow' && id === 'role' ? { cellOverflow: 'visible' as const } : {}),
         ...extra.meta,
@@ -220,7 +227,7 @@ export function PinMatrixHarness() {
     }
 
     return [...leading, ...leaves]
-  }, [pins, wrapCenter, wrapPinned, firstPinned, narrow, feature])
+  }, [pins, wrapCenter, wrapPinned, firstPinned, narrow, feature, sizing])
 
   if (!window.__pinMatrix) window.__pinMatrix = { detailRenderCalls: 0 }
 
@@ -237,7 +244,8 @@ export function PinMatrixHarness() {
 
   const common = {
     columns,
-    columnSizingMode: 'fixed' as const,
+    columnSizingMode: sizing,
+    columnResizeMode: resize,
     tableWidthMode: width,
     tableKey: `pin-matrix`,
     // initialPinning, not meta.pin: meta.pin is only read on top-level column defs, so it would

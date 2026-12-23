@@ -1,10 +1,59 @@
 import type React from 'react'
 import type { Header } from '@/core/engine/tanstack/gridKitTable'
+import { renderedWidth } from '@/core/engine/tanstack/flexWidth'
 import { GRID_Z } from '@/core/stacking'
 
 interface ColumnResizeHandleProps<T extends object> {
   header: Header<T, unknown>
   enabled?: boolean
+}
+
+/**
+ * Resizes the header's column until the pointer is released. TanStack's getResizeHandler()
+ * takes its direction from the table, but an end-pinned column grows to the left while the
+ * others grow to the right, so the drag is handled here for every column and input type.
+ */
+function startResize<T extends object>(header: Header<T, unknown>, event: React.PointerEvent) {
+  if (event.button !== 0 || !event.isPrimary) return
+  event.stopPropagation()
+
+  const { column } = header
+  const { table } = header.getContext()
+  const { pointerId, clientX: startOffset } = event
+  const target = event.currentTarget.ownerDocument
+  const direction = column.getIsPinned() === 'end' ? -1 : 1
+  const startSize = column.getSize()
+  let width = startSize
+
+  const commit = () => table.setColumnSizing((current) => ({ ...current, [column.id]: width }))
+
+  const onMove = (move: PointerEvent) => {
+    if (move.pointerId !== pointerId) return
+    const deltaOffset = Math.round(move.clientX - startOffset) * direction
+    width = renderedWidth(column.columnDef, startSize + deltaOffset)
+    table.setColumnResizing((current) => ({ ...current, deltaOffset }))
+    if (table.options.columnResizeMode !== 'onEnd') commit()
+  }
+
+  const onEnd = (end: PointerEvent) => {
+    if (end.pointerId !== pointerId) return
+    target.removeEventListener('pointermove', onMove)
+    target.removeEventListener('pointerup', onEnd)
+    target.removeEventListener('pointercancel', onEnd)
+    if (width !== startSize) commit()
+    table.resetHeaderSizeInfo(true)
+  }
+
+  target.addEventListener('pointermove', onMove)
+  target.addEventListener('pointerup', onEnd)
+  target.addEventListener('pointercancel', onEnd)
+  table.setColumnResizing((current) => ({
+    ...current,
+    isResizingColumn: column.id,
+    startOffset,
+    startSize,
+    deltaOffset: 0,
+  }))
 }
 
 export function ColumnResizeHandle<T extends object>({
@@ -14,54 +63,12 @@ export function ColumnResizeHandle<T extends object>({
   const isLeafHeader = header.subHeaders.length === 0 && !header.isPlaceholder
   const canResize = isLeafHeader && enabled && header.column.getCanResize()
   if (!canResize) return null
-  const resizeFromLeft = header.column.getIsPinned() === 'end'
-
-  const handleRightPinnedPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'touch') return
-    e.stopPropagation()
-    e.preventDefault()
-
-    const startX = e.clientX
-    const startSize = header.column.getSize()
-    const columnId = header.column.id
-    const minSize = header.column.columnDef.minSize ?? 20
-    const maxSize = header.column.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER
-    const table = header.getContext().table
-
-    const onMove = (event: PointerEvent) => {
-      const nextSize = Math.max(minSize, Math.min(maxSize, startSize - (event.clientX - startX)))
-      table.setColumnSizing((current) => ({
-        ...current,
-        [columnId]: nextSize,
-      }))
-    }
-
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-    }
-
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-  }
 
   return (
     <div
-      onPointerDown={(e) => {
-        if (resizeFromLeft) {
-          handleRightPinnedPointerDown(e)
-          return
-        }
-        if (e.pointerType === 'touch') return
-        e.stopPropagation()
-        header.getResizeHandler(e.currentTarget.ownerDocument)(e)
-      }}
-      onTouchStart={(e) => {
-        e.stopPropagation()
-        header.getResizeHandler(e.currentTarget.ownerDocument)(e)
-      }}
-      onClick={(e) => e.stopPropagation()}
-      data-side={resizeFromLeft ? 'left' : 'right'}
+      onPointerDown={(event) => startResize(header, event)}
+      onClick={(event) => event.stopPropagation()}
+      data-side={header.column.getIsPinned() === 'end' ? 'left' : 'right'}
       className="gridkit-resize-handle"
       style={{ zIndex: GRID_Z.resizeHandle }}
     >

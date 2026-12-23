@@ -160,11 +160,9 @@ export function DataGridTableView<T extends object>({
     stopEdit: editingCtx.stopEdit,
   })
 
-  // ── After each render, trigger column auto-measurement ─────────────────────
-  useEffect(() => {
-    if (!table.state.columnResizing.isResizingColumn) {
-      onMeasureColumns?.()
-    }
+  // ── After each render, recompute column widths before the browser paints ─────
+  useLayoutEffect(() => {
+    onMeasureColumns?.()
   })
 
   // ── Track vertical scroll visibility and viewport width of the body scroller ──
