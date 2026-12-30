@@ -264,17 +264,21 @@ describe('useColumnSizing — user widths', () => {
     vi.restoreAllMocks()
   })
 
-  it('refits the flex columns when a fixed column is dragged', async () => {
+  it.each([['fixed', 'a'], ['flex', 'x']])('changes no other column when a %s column is resized', async (_, id) => {
     let table: Table<Item> | undefined
     render(<DataGrid data={items} columns={itemColumns} onTableReady={(value) => { table = value }} />)
     await waitFor(() => expect(totalOf(table!)).toBe(600))
 
-    act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 160 })))
-    await waitFor(() => expect(totalOf(table!)).toBe(600))
-    expect(table!.getColumn('a')!.getSize()).toBe(160)
+    const sizes = () => Object.fromEntries(table!.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
+    const before = sizes()
+    // Wider, so the row overflows and scrolls; then narrower, which leaves space at the end.
+    for (const width of [before[id] + 80, before[id] - 30]) {
+      act(() => table!.setColumnSizing((previous) => ({ ...previous, [id]: width })))
+      expect(sizes()).toEqual({ ...before, [id]: width })
+    }
   })
 
-  it('keeps a dragged flex column and refits the others when the container changes', async () => {
+  it('keeps a resized flex column while the others follow the container', async () => {
     let table: Table<Item> | undefined
     const grid = () => <DataGrid data={items} columns={itemColumns} onTableReady={(value) => { table = value }} />
     const view = render(grid())
@@ -285,17 +289,8 @@ describe('useColumnSizing — user widths', () => {
 
     width = 900
     view.rerender(grid())
-    await waitFor(() => expect(totalOf(table!)).toBe(900))
-    expect(table!.getColumn('x')!.getSize()).toBe(200)
-  })
-
-  it('refits the other flex columns when a flex column is dragged', async () => {
-    let table: Table<Item> | undefined
-    render(<DataGrid data={items} columns={itemColumns} onTableReady={(value) => { table = value }} />)
-    await waitFor(() => expect(totalOf(table!)).toBe(600))
-
-    act(() => table!.setColumnSizing((previous) => ({ ...previous, x: 200 })))
-    await waitFor(() => expect(totalOf(table!)).toBe(600))
+    // y keeps its 2/3 share of the 800px beside a, whatever width x has.
+    await waitFor(() => expect(table!.getColumn('y')!.getSize()).toBe(534))
     expect(table!.getColumn('x')!.getSize()).toBe(200)
   })
 
@@ -310,8 +305,7 @@ describe('useColumnSizing — user widths', () => {
 
     act(() => table!.getColumn('x')!.resetSize())
     await waitFor(() => expect(table!.getColumn('x')!.getSize()).not.toBe(200))
-    expect(totalOf(table!)).toBe(600)
-    expect(table!.getColumn('a')!.getSize()).toBe(160)
+    expect(table!.getVisibleLeafColumns().map((column) => column.getSize())).toEqual([160, ...initial.slice(1)])
 
     act(() => table!.resetColumnSizing())
     await waitFor(() =>
@@ -340,7 +334,7 @@ describe('useColumnSizing — user widths', () => {
     await waitFor(() => expect(onColumnSizingChange).toHaveBeenLastCalledWith({}))
   })
 
-  it('persists only the widths the user set, so a restored grid still fits a new width', async () => {
+  it('persists only the widths the user set, so restored flex columns follow a new width', async () => {
     const store: Record<string, { columnSizing?: Record<string, number> }> = {}
     const statePersistence = {
       debounce: 0,
@@ -374,7 +368,8 @@ describe('useColumnSizing — user widths', () => {
       />,
     )
     await waitFor(() => expect(restored!.getColumn('a')!.getSize()).toBe(160))
-    await waitFor(() => expect(totalOf(restored!)).toBe(900))
+    // 800px beside a's own 100px goes to the flex columns, as without the resize.
+    await waitFor(() => expect(totalOf(restored!)).toBe(160 + 800))
   })
 })
 

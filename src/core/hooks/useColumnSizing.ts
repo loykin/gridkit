@@ -21,7 +21,7 @@ interface SizingState {
   user: ColumnSizingState
   /** Content widths measured in `auto` mode. They only grow, so a column does not jitter while rows scroll. */
   measured: ColumnSizingState
-  /** Flex widths, recomputed from the container and the other columns on every measure. */
+  /** Flex widths as if the user had resized nothing, recomputed on every measure. */
   flex: ColumnSizingState
   isSized: boolean
 }
@@ -68,7 +68,7 @@ function contentWidth(cell: HTMLElement): number {
 /**
  * Where a column's width comes from, unless the user set it:
  * - `fixed` mode: its `size` for every column (`meta.flex` and `meta.autoSize` are ignored)
- * - a `meta.flex` column: a share of the container width left by the other columns
+ * - a `meta.flex` column: a share of the container width the other columns' own widths leave
  * - `auto` mode, or `meta.autoSize`: its rendered content (grow-only)
  * - otherwise: its `size`
  */
@@ -96,7 +96,7 @@ function sizingDefinition(columnDef: {
 /**
  * Column widths for the table view. The state keeps what each width comes from (see
  * `SizingState`); everything else is derived. Flex widths are a function of the container
- * width, the visible columns and the widths of the other columns, so measure() recomputes
+ * width, the visible columns and their unresized widths, so measure() recomputes
  * them each time and commits only when they change. The only width history kept is the
  * grow-only `measured` map and each column's sizing definition, whose change drops that
  * column's user and measured widths so the new definition takes effect.
@@ -141,7 +141,7 @@ export function useColumnSizing<T extends object>({
    * before paint, and a ResizeObserver calls it when the container width changes.
    * Each column's width comes from widthSource(): content-fitted columns measure each
    * `[data-col-id]` cell's content and grow when it is cut off; flex columns share the
-   * container width left by the other columns.
+   * container width the other columns leave before any user resize.
    */
   const measure = useCallback(() => {
     const container = containerRef.current
@@ -197,18 +197,20 @@ export function useColumnSizing<T extends object>({
 
     const visibleColumns = table.getVisibleLeafColumns()
     const isFlex = (column: (typeof visibleColumns)[number]) => sourceOf(column) === 'flex'
+    // User widths are left out on purpose: resizing one column must not resize the others.
+    // A wider column makes the row scroll, a narrower one leaves space at the end.
     const widthOf = ({ id, columnDef }: (typeof visibleColumns)[number]) =>
-      renderedWidth(columnDef, user[id] ?? measured[id] ?? columnDef.size ?? DEFAULT_COLUMN_SIZE)
-    const freeFlexColumns = visibleColumns.filter((column) => isFlex(column) && !(column.id in user))
+      renderedWidth(columnDef, measured[id] ?? columnDef.size ?? DEFAULT_COLUMN_SIZE)
+    const flexColumns = visibleColumns.filter(isFlex)
     const takenWidth = visibleColumns
-      .filter((column) => !isFlex(column) || column.id in user)
+      .filter((column) => !isFlex(column))
       .reduce((sum, column) => sum + widthOf(column), 0)
     const shares = distributeFlexWidth(
-      freeFlexColumns.map((column) => column.columnDef),
+      flexColumns.map((column) => column.columnDef),
       Math.max(0, containerWidth - takenWidth),
     )
     const flex: ColumnSizingState = {}
-    for (const column of freeFlexColumns) flex[column.id] = shares.get(column.columnDef)!
+    for (const column of flexColumns) flex[column.id] = shares.get(column.columnDef)!
 
     const next: SizingState = {
       user: sameSizing(user, prev.user) ? prev.user : user,

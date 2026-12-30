@@ -308,7 +308,7 @@ Group header resize is intentionally disabled. Group header width is always the 
 
 | Field | Type | Description |
 |---|---|---|
-| `flex` | `number` | Flex ratio; distributes remaining container width proportionally. A flex column the user resizes keeps that width, and the other flex columns share what is left |
+| `flex` | `number` | Flex ratio; distributes remaining container width proportionally. Resizing a column changes no other column: a wider one makes the table scroll horizontally, a narrower one leaves space at the end |
 | `width` | `number` | Fixed preferred column width in px |
 | `autoSize` | `boolean` | Grow the column to fit its rendered content, as `columnSizingMode="auto"` does for every column. Ignored on flex columns |
 | `minWidth` | `number` | Minimum column width in px, also when the user resizes. Same as TanStack `minSize` |
@@ -495,7 +495,7 @@ interface CheckboxConfig<T> {
 ### Column Sizing Persistence
 
 `onColumnSizingChange` and `statePersistence` carry only the widths the user set. Flex and auto
-widths are computed again on load, so a restored grid still fits a container of another width.
+widths are computed again on load, so those columns follow a container of another width.
 Resetting a column (`column.resetSize()`, `table.resetColumnSizing()`) drops its saved width.
 
 ```tsx

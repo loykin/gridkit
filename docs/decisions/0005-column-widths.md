@@ -28,3 +28,11 @@ independently. Forcing hidden overflow would couple sizing to clipping and affec
 All row kinds and header spans share dimensions. A viewport change requires a layout render.
 The extra width never enters measured or persisted sizing. The pin matrix checks the scroll
 range against declared fixture widths and compares both offsets for all overflow policies.
+
+## Amendment: a resize changes one column (2026-12-31)
+
+Flex columns used to share what a resized column left. Widening one column shrank all the others
+and the table never scrolled, so a reader could not make room for one column without losing
+another. Flex widths are now computed from the columns' own widths, as if nothing had been resized;
+`useColumnSizing` lays the user's widths over them. Refitting only the columns after the resized one,
+or growing the others when a column narrows, would still move columns the user did not touch.

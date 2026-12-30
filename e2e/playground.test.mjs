@@ -195,7 +195,7 @@ test('meta.autoSize fits one column and meta.minWidth / maxWidth bound resizing'
   const after = await sizingOf(page, 'sizing-meta')
   assert.equal(after.widths.name, 140, `Name resized below meta.minWidth: ${JSON.stringify(after.widths)}`)
   assert.equal(after.widths.startDate, 120, `Start Date resized above meta.maxWidth: ${JSON.stringify(after.widths)}`)
-  assert.ok(Math.abs(after.total - after.containerWidth) <= 1, 'the other flex column should refit the row')
+  assert.deepEqual(after.widths, { ...before.widths, name: 140 }, 'only the resized column changes')
   await closePage(page)
 })
 
@@ -941,16 +941,65 @@ async function dragHarnessColumn(query, colId, dx, { touch = false } = {}) {
   return { before, during, after }
 }
 
-test('flex columns refit during a column resize, not on release', async () => {
+test('resizing a column moves no other column width, during the drag and after it', async () => {
   for (const [colId, query] of [['id', ''], ['status', ''], ['reset', '&pin=r1']]) {
     const { before, during, after } = await dragHarnessColumn(`sizing=flex${query}`, colId, colId === 'reset' ? -60 : 60)
-    const total = (widths) => Object.values(widths).reduce((sum, width) => sum + width, 0)
-    assert.equal(during.widths[colId], before.widths[colId] + 60)
+    assert.deepEqual(during.widths, { ...before.widths, [colId]: before.widths[colId] + 60 })
     assert.equal(during.resizing, true, `${colId} should be marked as resizing`)
     assert.deepEqual(after.widths, during.widths, `${colId}: widths changed on release`)
-    assert.ok(Math.abs(total(during.widths) - total(before.widths)) <= 1, `${colId}: the row should stay filled`)
     assert.equal(after.resizing, false)
   }
+})
+
+test('widening a column on the Pagination page scrolls the table and shrinks nothing', async () => {
+  const page = await newPage()
+  await page.goto(`${BASE_URL}/pagination`)
+  const grid = page.locator('.gridkit-shell').first()
+  await grid.locator('[role="gridcell"]').first().waitFor()
+  await page.waitForTimeout(300)
+  const read = () => grid.evaluate((el) => {
+    const body = el.querySelector('.gridkit-body-scroll')
+    const widths = (cells) => [...cells].map((cell) => Math.round(cell.getBoundingClientRect().width))
+    return {
+      header: widths(el.querySelectorAll('[role="columnheader"][data-col-id]')),
+      row: widths(el.querySelector('.gridkit-row').querySelectorAll('[role="gridcell"][data-col-id]')),
+      overflow: body.scrollWidth - body.clientWidth,
+      left: Math.round(body.scrollLeft),
+      thumb: [...el.querySelectorAll('.gridkit-scrollbar-thumb')].some((node) => node.offsetWidth > node.offsetHeight),
+    }
+  })
+  const before = await read()
+  assert.equal(before.overflow, 0)
+
+  for (const [index, dx] of [[1, 120], [3, 80]]) {
+    const start = await read()
+    const box = await grid.locator('[role="columnheader"][data-col-id] .gridkit-resize-handle').nth(index).boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 6 })
+    await page.waitForTimeout(100)
+    const during = await read()
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const expected = start.header.map((width, i) => (i === index ? width + dx : width))
+    for (const state of [during, await read()]) {
+      assert.deepEqual(state.header, expected)
+      assert.deepEqual(state.row, expected)
+      assert.ok(Math.abs(state.overflow - start.overflow - dx) <= 1, `overflow ${state.overflow}`)
+      assert.equal(state.thumb, true, 'the horizontal scrollbar should show')
+    }
+  }
+
+  // The last column is reachable by scrolling, and scrolling changes no width.
+  const wide = await read()
+  await grid.locator('.gridkit-body-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth })
+  await page.waitForTimeout(100)
+  const end = await read()
+  assert.ok(Math.abs(end.left - wide.overflow) <= 1)
+  assert.deepEqual(end.header, wide.header)
+  await closePage(page)
 })
 
 test('columnResizeMode onEnd resizes on release, for end-pinned columns too', async () => {

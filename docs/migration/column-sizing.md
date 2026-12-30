@@ -34,8 +34,9 @@ for floating content. Keep the horizontal clip on `.gridkit-table` when customis
   ids or `accessorFn` columns, and with hidden columns. Bounds are resolved the way CSS flexbox
   resolves them. Grids that overflowed only because of these cases now fit, and some flex widths
   shift by a few pixels.
-- When the user resizes a flex column, the other flex columns refit right away. They used to keep
-  their widths, and the row overflowed or left a gap, until the container size changed.
+- Resizing a column never changes the other columns, during the drag, after it, or when the
+  container changes later. A wider column makes the table scroll horizontally and a narrower one
+  leaves space at the end. They used to be shared out again when the container changed.
 
 ## Column `meta` width options
 

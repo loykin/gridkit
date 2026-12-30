@@ -5,6 +5,8 @@
  *   columns fill it exactly (no gap, no overflow), unless every visible flex column
  *   is capped by maxSize; then each sits at its cap.
  * - When they do not fit, every flex column sits at its minimum.
+ * - Resizing one column changes no other column. The two rules above keep holding for the
+ *   other columns as if the resized one still had its own width.
  *
  * The expected minimums are computed here from the column options, independently of
  * the sizing code, so a mismatch between what sizing assumes and what TanStack
@@ -65,11 +67,11 @@ function buildColumns(c: Case): DataGridColumnDef<Row>[] {
   ]
 }
 
-/**
- * Minimum rendered width of each visible leaf column, from the options alone.
- * `aWidth` is column a's width after the user resized it.
- */
-function expectedMinimums(c: Case, aWidth?: number): {
+/** Column a's rendered width before any resize. */
+const ownWidthOfA = (c: Case) => Math.max(c.bound === 'narrowFixed' ? 40 : 100, DEFAULT_MIN)
+
+/** Minimum rendered width of each visible leaf column, from the options alone. */
+function expectedMinimums(c: Case): {
   fixed: number
   flexMin: Record<string, number>
   /** Set when every visible flex column has a maxSize: the widest the row can be. */
@@ -78,7 +80,7 @@ function expectedMinimums(c: Case, aWidth?: number): {
   const visible = (id: string) =>
     !(c.hidden === 'fixed' && id === 'b') && !(c.hidden === 'flex' && id === 'x')
   let fixed = c.selection ? DEFAULT_MIN : 0 // 40px selection column, clamped to the default minSize
-  if (visible('a')) fixed += aWidth ?? Math.max(c.bound === 'narrowFixed' ? 40 : 100, DEFAULT_MIN)
+  if (visible('a')) fixed += ownWidthOfA(c)
   if (visible('b')) fixed += 120
   const flexMin: Record<string, number> = {}
   if (visible('x')) flexMin.x = DEFAULT_MIN
@@ -100,12 +102,14 @@ const caseName = (c: Case) =>
   `${c.width}px ids=${c.idKind} hidden=${c.hidden} bound=${c.bound}` +
   `${c.selection ? ' +selection' : ''}${c.grouped ? ' +grouped' : ''}`
 
-async function expectInvariant(table: Table<Row>, c: Case, width: number, aWidth?: number) {
-  const { fixed, flexMin, cappedTotal } = expectedMinimums(c, aWidth)
+async function expectInvariant(table: Table<Row>, c: Case, width: number, resizedA?: number) {
+  const { fixed, flexMin, cappedTotal } = expectedMinimums(c)
   const minTotal = fixed + Object.values(flexMin).reduce((sum, w) => sum + w, 0)
   const sizes = () =>
     Object.fromEntries(table.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
-  const total = () => Object.values(sizes()).reduce((sum, w) => sum + w, 0)
+  // Counts a resized column a at its own width: only the row total carries the difference.
+  const total = () =>
+    Object.values(sizes()).reduce((sum, w) => sum + w, 0) - (resizedA == null ? 0 : resizedA - ownWidthOfA(c))
 
   if (minTotal <= width) {
     const expected = Math.min(width, cappedTotal ?? width)
@@ -146,8 +150,8 @@ describe('column sizing invariant', () => {
     await expectInvariant(table!, c, c.width)
   })
 
-  // After the user drags column a, and after the container grows and shrinks, the
-  // columns that were not resized must still fill the container.
+  // Dragging column a must not touch the others, and they must keep following the
+  // container when it grows and shrinks.
   const sequenceCases = cases.filter((c) => c.width === 800)
   it.each(sequenceCases.map((c) => [caseName(c).replace('800px ', ''), c] as const))(
     'after drag and container resize: %s',
@@ -169,7 +173,13 @@ describe('column sizing invariant', () => {
       await waitFor(() => expect(table).toBeDefined())
       await expectInvariant(table!, c, 800)
 
-      act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 160 })))
+      const sizes = () =>
+        Object.fromEntries(table!.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
+      const before = sizes()
+      for (const a of [80, 160]) {
+        act(() => table!.setColumnSizing((previous) => ({ ...previous, a })))
+        expect(sizes()).toEqual({ ...before, a })
+      }
       await expectInvariant(table!, c, 800, 160)
 
       width = 1000
