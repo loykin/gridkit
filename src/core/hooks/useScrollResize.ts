@@ -80,22 +80,25 @@ export function useScrollResize(ref: React.RefObject<HTMLElement | null>, enable
     }
   }, [enabled, sync])
 
-  // Virtual content is an output of row measurement. Observing it would
-  // feed size changes back into the same ResizeObserver delivery.
+  // Beside virtual content observe the viewport alone. TanStack renders inside its own
+  // ResizeObserver delivery, and that render can also resize the loader; an observed loader
+  // would then miss the delivery. Its size only changes in a commit, and every commit syncs.
   useLayoutEffect(() => {
     const viewport = ref.current
     if (!enabled || !viewport) return
     const ro = observer.current
     if (ro) {
+      const children = Array.from(viewport.children)
+      const virtual = children.some(node => node.getAttribute('data-virtualized') === 'true')
+      const wanted = new Set<Element>(virtual ? [viewport] : [viewport, ...children])
       const targets = observed.current
       for (const node of targets) {
-        if (node !== viewport && (node.parentElement !== viewport || node.getAttribute('data-virtualized') === 'true')) {
-          ro.unobserve(node)
-          targets.delete(node)
-        }
+        if (wanted.has(node)) continue
+        ro.unobserve(node)
+        targets.delete(node)
       }
-      for (const node of [viewport, ...Array.from(viewport.children)]) {
-        if (targets.has(node) || node.getAttribute('data-virtualized') === 'true') continue
+      for (const node of wanted) {
+        if (targets.has(node)) continue
         ro.observe(node)
         targets.add(node)
       }

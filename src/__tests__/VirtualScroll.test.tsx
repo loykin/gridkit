@@ -101,6 +101,16 @@ describe('virtual scroll measurement', () => {
   })
 
   it.each([
+    ['table', <DataGridInfinity {...props} hasNextPage />],
+    ['list', <DataGridList {...props} enableVirtualization hasNextPage renderItem={() => 'item'} />],
+    ['card', <DataGridCard {...props} enableVirtualization hasNextPage renderCard={() => 'card'} />],
+  ] as const)('%s never observes the loader beside virtual content', (_, view) => {
+    const observed = observedTargets()
+    const { container } = render(view)
+    expect(observed(container.querySelector('[class*="-load-more"]')!)).toBe(0)
+  })
+
+  it.each([
     ['table', <DataGridInfinity {...props} />],
     ['list', <DataGridList {...props} renderItem={() => 'item'} />],
     ['card', <DataGridCard {...props} renderCard={() => 'card'} />],

@@ -691,6 +691,20 @@ async function runInteraction(page, c) {
       }, height)
       await settle(page)
     }
+    // A busy machine renders the start of a fetch late. Hold React's scheduled work while rows at the
+    // end keep growing, so the loader resizes in the render of a row measurement (checked by I13).
+    await body.evaluate(async el => {
+      const post = globalThis.MessagePort.prototype.postMessage
+      globalThis.MessagePort.prototype.postMessage = function (...args) { setTimeout(() => post.apply(this, args), 120) }
+      el.scrollTop = el.scrollHeight
+      for (let i = 1; i <= 8; i++) {
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        ;[...el.querySelectorAll('[data-index]')].at(-1).style.minHeight = 60 + i * 20 + 'px'
+      }
+      globalThis.MessagePort.prototype.postMessage = post
+    })
+    await body.locator('[data-index="149"]').waitFor()
+    await settle(page)
     await body.evaluate(el => { el.scrollTop = 0 })
     await body.locator('[data-index="0"]').waitFor()
     await settle(page)

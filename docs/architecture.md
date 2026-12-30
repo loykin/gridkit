@@ -95,7 +95,8 @@ it is a whole horizontal band. The virtualizer supplies the total height and lea
 The browser lays out mounted siblings in sequence.
 
 `useScrollResize` reads viewport and scroll metrics after React commits and on viewport
-resize into one snapshot per viewport. `useScrollMetric` subscribes to a single value of it, and only
+resize into one snapshot per viewport. Beside virtual content it observes the viewport alone: row
+measurement renders inside a ResizeObserver delivery, where a resized loader would be undelivered. `useScrollMetric` subscribes to a single value of it, and only
 a change of that value renders the subscriber. The table layout reads the content width and whether
 the body scrolls; only the tracks read the scroll height, which changes on almost every scroll step.
 `CustomScrollbar` sizes its thumb in one expression with an 18px minimum. Its position, dragging and
