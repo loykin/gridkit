@@ -80,7 +80,7 @@ export function KeyboardNavTab() {
         <div>
           <p className="text-sm font-medium">Keyboard navigation</p>
           <p className="text-xs text-muted-foreground">
-            Arrow keys, Home/End/PageUp/PageDown, Enter edit, Escape cancel, Space select.
+            Arrow keys, Home/End/PageUp/PageDown, Enter edit, Escape cancel, Space select. Pin a column: the arrow keys follow the screen order.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -111,6 +111,7 @@ export function KeyboardNavTab() {
           getRowId={(row) => String(row.id)}
           enableSorting
           enableColumnFilters
+          enableColumnPinning
           enableKeyboardNavigation={enabled}
           filterDisplay="icon"
           tableHeight={520}

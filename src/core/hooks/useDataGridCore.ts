@@ -19,6 +19,7 @@ import type {
 } from '@/types'
 import { useTableStore } from '@/core/hooks/useTableStore'
 import { useGridStatePersistence } from '@/core/hooks/useGridStatePersistence'
+import { useNotifyingState } from './useNotifyingState'
 import { useDataStoreSubscription } from '@/core/engine/hooks/useDataStoreSubscription'
 import { useDataStoreQueryState } from '@/core/engine/hooks/useDataStoreQueryState'
 import { gridKitFeatures } from '@/core/engine/tanstack/gridKitFeatures'
@@ -128,12 +129,15 @@ export function useDataGridCore<T extends object>({
   const { register, update, tables } = useTableStore()
   const persisted = tableKey ? tables[tableKey] : undefined
 
-  const [columnOrder, setColumnOrder] = useState<ColumnOrderState>([])
+  const [columnOrder, setColumnOrder, changeColumnOrder] =
+    useNotifyingState<ColumnOrderState>([], onColumnOrderChange)
   const [expanded, setExpanded] = useState<ExpandedState>({})
   const [internalGrouping, setInternalGrouping] = useState<GroupingState>([])
-  const [sorting, setSorting] = useState<SortingState>(initialSorting ?? [])
-  const [columnPinning, setColumnPinning] = useState<ColumnPinningState>(() =>
-    deriveInitialColumnPinning(columns, initialPinning),
+  const [sorting, setSorting, changeSorting] =
+    useNotifyingState<SortingState>(initialSorting ?? [], onSortingChange)
+  const [columnPinning, setColumnPinning, changeColumnPinning] = useNotifyingState<ColumnPinningState>(
+    () => deriveInitialColumnPinning(columns, initialPinning),
+    onColumnPinningChange,
   )
   const [internalFilters, setInternalFilters] = useState<ColumnFiltersState>([])
   const [internalGlobal, setInternalGlobal] = useState(persisted?.searchTerm ?? '')
@@ -265,13 +269,7 @@ export function useDataGridCore<T extends object>({
     manualPagination: !enablePagination || enableBackendQuery || !!pagination?.pageCount,
     pageCount: effectivePageCount,
 
-    onSortingChange: (updater) => {
-      setSorting((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater
-        onSortingChange?.(next)
-        return next
-      })
-    },
+    onSortingChange: changeSorting,
     onColumnFiltersChange: (updater) => {
       const next =
         typeof updater === 'function' ? updater(effectiveColumnFilters) : updater
@@ -308,22 +306,8 @@ export function useDataGridCore<T extends object>({
         }
       : undefined,
 
-    onColumnPinningChange: (updater) => {
-      setColumnPinning((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater
-        onColumnPinningChange?.(next)
-        return next
-      })
-    },
-    onColumnOrderChange: enableColumnReordering
-      ? (updater) => {
-          setColumnOrder((prev) => {
-            const next = typeof updater === 'function' ? updater(prev) : updater
-            onColumnOrderChange?.(next)
-            return next
-          })
-        }
-      : undefined,
+    onColumnPinningChange: changeColumnPinning,
+    onColumnOrderChange: enableColumnReordering ? changeColumnOrder : undefined,
     onGroupingChange: enableGrouping ? (updater) => {
       const next = typeof updater === 'function' ? updater(effectiveGrouping) : updater
       onGroupingChange?.(next)

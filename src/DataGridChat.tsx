@@ -70,6 +70,7 @@ export function DataGridChat<T extends object>(props: DataGridChatProps<T>) {
     fetchPreviousPage,
     rootMargin,
     enabled: !effectiveIsLoading,
+    itemSelector: '.gridkit-chat-row',
     dependency: rowSignature,
   })
 

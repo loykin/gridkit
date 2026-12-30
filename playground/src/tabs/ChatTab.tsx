@@ -47,41 +47,29 @@ const columns: DataGridColumnDef<Message>[] = [
 
 export function ChatTab() {
   const [start, setStart] = useState(22)
-  const [messages, setMessages] = useState(() => ALL_MESSAGES.slice(22))
+  const [appended, setAppended] = useState<Message[]>([])
   const [isFetchingPrevious, setIsFetchingPrevious] = useState(false)
-  const [nextId, setNextId] = useState(100)
+  const messages = useMemo(() => [...ALL_MESSAGES.slice(start), ...appended], [start, appended])
   const hasPreviousPage = start > 0
 
   const fetchPreviousPage = () => {
     if (isFetchingPrevious || !hasPreviousPage) return
     setIsFetchingPrevious(true)
     setTimeout(() => {
-      setStart((current) => {
-        const nextStart = Math.max(0, current - 8)
-        setMessages(ALL_MESSAGES.slice(nextStart))
-        return nextStart
-      })
+      setStart((current) => Math.max(0, current - 8))
       setIsFetchingPrevious(false)
     }, 400)
   }
 
   const appendMessage = () => {
-    setNextId((id) => {
-      const next = {
-        ...createMessage(id),
-        id: String(id),
-        day: '2026-05-11',
-        createdAt: new Date().toISOString().slice(11, 16),
-      }
-      setMessages((prev) => [...prev, next])
-      return id + 1
+    setAppended((current) => {
+      const id = 100 + current.length
+      const createdAt = new Date().toISOString().slice(11, 16)
+      return [...current, { ...createMessage(id), id: String(id), day: '2026-05-11', createdAt }]
     })
   }
 
-  const loadedLabel = useMemo(
-    () => `${messages.length} / ${ALL_MESSAGES.length + nextId - 100}`,
-    [messages.length, nextId],
-  )
+  const loadedLabel = `${messages.length} / ${ALL_MESSAGES.length + appended.length}`
 
   return (
     <section className="flex flex-col gap-3">

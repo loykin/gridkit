@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { render, act } from '@testing-library/react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { useReverseInfiniteScroll } from '../useReverseInfiniteScroll'
@@ -39,19 +39,23 @@ function setupIntersectionObserver() {
 
 // ── Scroll container helper ───────────────────────────────────────────────────
 
-function createScrollContainer(scrollHeight = 1000, scrollTop = 200) {
-  const state = { scrollHeight, scrollTop }
+// Two message rows whose positions follow scrollTop, as a browser would report them.
+function createScrollContainer(rowTop = 100, scrollTop = 200) {
+  const state = { rowTop, scrollTop }
   const el = document.createElement('div')
-
-  Object.defineProperty(el, 'scrollHeight', {
-    get: () => state.scrollHeight,
-    configurable: true,
-  })
   Object.defineProperty(el, 'scrollTop', {
     get: () => state.scrollTop,
     set: (v: number) => { state.scrollTop = v },
     configurable: true,
   })
+  el.getBoundingClientRect = () => ({ top: 50, bottom: 450 }) as DOMRect
+  for (let i = 0; i < 2; i++) {
+    const row = document.createElement('div')
+    row.className = 'row'
+    row.getBoundingClientRect = () =>
+      ({ bottom: 50 + state.rowTop + (i + 1) * 150 - state.scrollTop }) as DOMRect
+    el.appendChild(row)
+  }
 
   return { el, state }
 }
@@ -69,6 +73,8 @@ interface HarnessProps {
   preserveScrollOffset?: boolean
   dependency?: unknown
   rootMargin?: string
+  /** Moves the rows when React commits, as inserting messages above them does. */
+  onCommit?: () => void
 }
 
 function ReverseScrollHarness(props: HarnessProps) {
@@ -81,7 +87,9 @@ function ReverseScrollHarness(props: HarnessProps) {
     preserveScrollOffset = true,
     dependency,
     rootMargin,
+    onCommit,
   } = props
+  useLayoutEffect(() => { onCommit?.() })
   const containerRef = useRef<HTMLElement>(containerEl)
   const { loadPreviousRef } = useReverseInfiniteScroll({
     containerRef,
@@ -90,6 +98,7 @@ function ReverseScrollHarness(props: HarnessProps) {
     fetchPreviousPage,
     enabled,
     preserveScrollOffset,
+    itemSelector: '.row',
     dependency,
     rootMargin,
   })
@@ -222,116 +231,80 @@ describe('useReverseInfiniteScroll', () => {
     expect(fetchPreviousPage).not.toHaveBeenCalled()
   })
 
-  it('adjusts scrollTop by delta when dependency changes after prepend', () => {
-    const { triggerIntersection } = setupIntersectionObserver()
-    const { el, state } = createScrollContainer(1000, 200)
-
-    const { rerender } = render(
-      React.createElement(ReverseScrollHarness, {
-        containerEl: el,
-        hasPreviousPage: true,
-        isFetchingPreviousPage: false,
-        fetchPreviousPage: vi.fn(),
-        preserveScrollOffset: true,
-        dependency: 'v1',
-        enabled: true,
-      }),
-    )
-
-    // trigger fetch → previousHeightRef.current = 1000
-    act(() => { triggerIntersection(true) })
-
-    // simulate prepend: scrollHeight 1000→1300
-    state.scrollHeight = 1300
-
-    // dependency change → correction effect runs → scrollTop += (1300-1000)=300 → 500
-    act(() => {
-      rerender(
+  describe('reading place', () => {
+    /** Starts a fetch at scrollTop 200 and returns a function that commits a new state of the page. */
+    function startFetch(preserveScrollOffset = true) {
+      const { triggerIntersection } = setupIntersectionObserver()
+      const { el, state } = createScrollContainer()
+      const element = (dependency: string, isFetchingPreviousPage: boolean, onCommit?: () => void) =>
         React.createElement(ReverseScrollHarness, {
           containerEl: el,
           hasPreviousPage: true,
-          isFetchingPreviousPage: false,
+          isFetchingPreviousPage,
           fetchPreviousPage: vi.fn(),
-          preserveScrollOffset: true,
-          dependency: 'v2',
-          enabled: true,
-        }),
-      )
+          preserveScrollOffset,
+          dependency,
+          onCommit,
+        })
+      const { rerender } = render(element('v1', false))
+      act(() => { triggerIntersection(true) })
+      return {
+        state,
+        /** `anchorBy` is what the browser's own scroll anchoring adds. */
+        commit: (dependency: string, fetching: boolean, rowTop: number, anchorBy = 0) => {
+          act(() => {
+            rerender(element(dependency, fetching, () => {
+              state.rowTop = rowTop
+              state.scrollTop += anchorBy
+            }))
+          })
+        },
+      }
+    }
+
+    it('moves with the message when older ones and the loader change the space above it', () => {
+      const { state, commit } = startFetch()
+      commit('v1', true, 136) // the loader shows
+      expect(state.scrollTop).toBe(236)
+      commit('v2', false, 400) // it goes, and older messages arrive
+      expect(state.scrollTop).toBe(500)
     })
 
-    expect(state.scrollTop).toBe(500)
-  })
-
-  it('does not adjust scrollTop on dependency change when preserveScrollOffset=false', () => {
-    const { triggerIntersection } = setupIntersectionObserver()
-    const { el, state } = createScrollContainer(1000, 200)
-
-    const { rerender } = render(
-      React.createElement(ReverseScrollHarness, {
-        containerEl: el,
-        hasPreviousPage: true,
-        isFetchingPreviousPage: false,
-        fetchPreviousPage: vi.fn(),
-        preserveScrollOffset: false,
-        dependency: 'v1',
-        enabled: true,
-      }),
-    )
-
-    act(() => { triggerIntersection(true) })
-    state.scrollHeight = 1300
-
-    act(() => {
-      rerender(
-        React.createElement(ReverseScrollHarness, {
-          containerEl: el,
-          hasPreviousPage: true,
-          isFetchingPreviousPage: false,
-          fetchPreviousPage: vi.fn(),
-          preserveScrollOffset: false,
-          dependency: 'v2',
-          enabled: true,
-        }),
-      )
+    it('ignores messages appended below while the page loads', () => {
+      const { state, commit } = startFetch()
+      commit('v2', true, 100)
+      expect(state.scrollTop).toBe(200)
+      commit('v3', false, 400)
+      expect(state.scrollTop).toBe(500)
     })
 
-    expect(state.scrollTop).toBe(200)
-  })
-
-  it('does not adjust scrollTop when scrollHeight delta is 0 or negative', () => {
-    const { triggerIntersection } = setupIntersectionObserver()
-    const { el, state } = createScrollContainer(1000, 200)
-
-    const { rerender } = render(
-      React.createElement(ReverseScrollHarness, {
-        containerEl: el,
-        hasPreviousPage: true,
-        isFetchingPreviousPage: false,
-        fetchPreviousPage: vi.fn(),
-        preserveScrollOffset: true,
-        dependency: 'v1',
-        enabled: true,
-      }),
-    )
-
-    act(() => { triggerIntersection(true) })
-    // no scrollHeight change
-
-    act(() => {
-      rerender(
-        React.createElement(ReverseScrollHarness, {
-          containerEl: el,
-          hasPreviousPage: true,
-          isFetchingPreviousPage: false,
-          fetchPreviousPage: vi.fn(),
-          preserveScrollOffset: true,
-          dependency: 'v2',
-          enabled: true,
-        }),
-      )
+    it('keeps scrolling done by the reader or the app while the page loads', () => {
+      const { state, commit } = startFetch()
+      state.scrollTop = 260
+      commit('v2', true, 100)
+      expect(state.scrollTop).toBe(260)
+      commit('v3', false, 400)
+      expect(state.scrollTop).toBe(560)
     })
 
-    expect(state.scrollTop).toBe(200)
+    it('adds nothing when the browser has already anchored the scroll position', () => {
+      const { state, commit } = startFetch()
+      commit('v2', false, 400, 300)
+      expect(state.scrollTop).toBe(500)
+    })
+
+    it('corrects once per fetch', () => {
+      const { state, commit } = startFetch()
+      commit('v2', false, 400)
+      commit('v3', false, 700)
+      expect(state.scrollTop).toBe(500)
+    })
+
+    it('leaves scrollTop alone when preserveScrollOffset is false', () => {
+      const { state, commit } = startFetch(false)
+      commit('v2', false, 400)
+      expect(state.scrollTop).toBe(200)
+    })
   })
 
   it('does not recreate observer when isFetching changes after fetch completes (ref pattern)', () => {

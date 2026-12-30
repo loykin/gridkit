@@ -120,7 +120,6 @@ describe('DataGridChat scroll behavior', () => {
           containerHeight={300}
           hasPreviousPage
           fetchPreviousPage={() => {
-            metrics.scrollHeight = 1300
             setMessages((current) => [...makeMessages(6, 4), ...current])
           }}
           renderMessage={(row) => <div>{row.original.body}</div>}
@@ -131,6 +130,11 @@ describe('DataGridChat scroll behavior', () => {
     const { container } = render(<Harness />)
     const chatContainer = container.querySelector('.gridkit-frame-inner') as HTMLElement
     setScrollMetrics(chatContainer, metrics)
+    // Every message is 75px high, so four older ones move the rest down by 300px.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const index = Array.from(chatContainer.querySelectorAll('.gridkit-chat-row')).indexOf(this)
+      return { top: 0, bottom: index < 0 ? 300 : (index + 1) * 75 - metrics.scrollTop } as DOMRect
+    })
 
     act(() => {
       fireEvent.scroll(chatContainer)

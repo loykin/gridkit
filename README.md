@@ -174,7 +174,7 @@ remove transactions, for example from a WebSocket, and re-evaluates only the cha
 - Column resize, pinning to either side, drag reordering, show/hide
 - Row selection, row action menus, inline cell editing, keyboard navigation
 - Tree rows, grouping, master-detail panels, header groups
-- CSV export and saved preferences (localStorage or your backend)
+- CSV export of the rows and columns in their on-screen order, and saved preferences (localStorage or your backend)
 
 ## Styling
 

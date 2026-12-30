@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -1119,5 +1120,143 @@ test('the frame border keeps its weight around rounded corners', async () => {
     return ink(0, 0, 24, 24) / (Math.PI / 2 * 19) / side
   }, png)
   assert.ok(ratio > 0.95, `corner weight is ${ratio.toFixed(2)} of the sides`)
+  await page.close()
+})
+
+/** Opens a demo and collects what the browser reports as an error, React's warnings included. */
+async function openDemo(path, viewport = { width: 1100, height: 900 }) {
+  const page = await browser.newPage({ viewport })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+  await page.goto(BASE_URL + path)
+  await page.locator('.gridkit-shell').first().waitFor()
+  return { page, errors }
+}
+
+const focusedCell = (page) => page.evaluate(() => {
+  const { dataset, tagName } = globalThis.document.activeElement
+  return dataset.colId ? `${dataset.rowIndex}:${dataset.colId}` : tagName
+})
+
+test('loading older chat messages leaves the one being read in place, and keeps appended ones', async () => {
+  const { page, errors } = await openDemo('/chat')
+  const rows = page.locator('.gridkit-chat-row')
+  await page.getByRole('button', { name: 'Append message' }).click()
+  await page.getByRole('button', { name: 'Append message' }).click()
+  const count = await rows.count()
+  await page.waitForTimeout(300)
+
+  const top = await page.evaluate(async () => {
+    const { document, requestAnimationFrame } = globalThis
+    const row = document.querySelector('.gridkit-chat-row')
+    let box = row
+    while (box.scrollHeight <= box.clientHeight + 20) box = box.parentElement
+    box.scrollTop = 60
+    globalThis.reading = [...document.querySelectorAll('.gridkit-chat-row')]
+      .find((item) => item.getBoundingClientRect().bottom > box.getBoundingClientRect().top)
+    const readTop = () => globalThis.reading.getBoundingClientRect().bottom
+    const top = readTop()
+    // Every painted frame counts: a jump that is corrected later is still a jump.
+    globalThis.seen = []
+    const watch = () => { globalThis.seen.push(readTop()); requestAnimationFrame(watch) }
+    requestAnimationFrame(watch)
+    return top
+  })
+  await page.waitForFunction((before) => globalThis.document.querySelectorAll('.gridkit-chat-row').length > before, count)
+  await page.waitForTimeout(300)
+  const moved = await page.evaluate((from) => Math.max(...globalThis.seen.map((y) => Math.abs(y - from))), top)
+  assert.ok(moved <= 1.5, `the message moved by ${moved}px`)
+  assert.equal(await rows.count(), count + 8)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('scrolling the app does while older chat messages load is kept', async () => {
+  const { page } = await openDemo('/chat')
+  const position = await page.evaluate(async () => {
+    const { document, setTimeout } = globalThis
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    let box = document.querySelector('.gridkit-chat-row')
+    while (box.scrollHeight <= box.clientHeight + 20) box = box.parentElement
+    box.scrollTop = 60
+    await wait(150) // the page is loading now
+    box.scrollTop = 500
+    const append = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Append message')
+    append.click() // renders before the browser reports the scroll
+    await wait(30)
+    return box.scrollTop
+  })
+  assert.ok(Math.abs(position - 500) <= 1, `scrolled to 500, now at ${position}`)
+  await page.close()
+})
+
+test('header popups stay on screen, and Escape closes them and returns focus', async () => {
+  const { page } = await openDemo('/keyboard-nav')
+  const popup = page.locator('.gridkit-popover-content')
+  for (const id of ['name', 'salary']) {
+    const buttons = page.locator(`.gridkit-header-cell[data-col-id="${id}"] button`)
+    const count = await buttons.count()
+    assert.ok(count >= 2, `${id} has a filter and a pin button`)
+    for (let i = 0; i < count; i++) {
+      await buttons.nth(i).click()
+      await popup.waitFor()
+      const box = await popup.boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= 1100 && box.y + box.height <= 900, `${id} ${i}: ${JSON.stringify(box)}`)
+      await page.waitForTimeout(50)
+      await page.keyboard.press('Escape')
+      await popup.waitFor({ state: 'detached' })
+      assert.ok(await buttons.nth(i).evaluate((el) => el === globalThis.document.activeElement), `${id} ${i} gets focus back`)
+    }
+  }
+  await page.close()
+})
+
+test('arrow keys follow the screen once a middle column is pinned, and continue after an edit', async () => {
+  const { page, errors } = await openDemo('/keyboard-nav')
+  await page.getByLabel('Pin options for role', { exact: true }).click()
+  await page.locator('.gridkit-popover-option', { hasText: /left/i }).click()
+
+  const onScreen = await page.locator('.gridkit-row').first().locator('[role="gridcell"][data-col-id]').evaluateAll(
+    (cells) => cells.map((cell) => cell.dataset.colId))
+  assert.ok(onScreen.indexOf('role') < onScreen.indexOf('name'), String(onScreen))
+  await page.locator(`[role="gridcell"][data-row-index="0"][data-col-id="${onScreen[0]}"]`).focus()
+  for (const id of onScreen.slice(1)) {
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(60)
+    assert.equal(await focusedCell(page), `0:${id}`)
+  }
+
+  for (const key of ['Enter', 'Escape']) {
+    await page.locator('[role="gridcell"][data-row-index="3"][data-col-id="name"]').click()
+    await page.keyboard.press('Enter')
+    await page.locator('[role="gridcell"][data-row-index="3"][data-col-id="name"] input').waitFor()
+    await page.keyboard.press(key)
+    await page.waitForTimeout(60)
+    assert.equal(await focusedCell(page), '3:name', key)
+    await page.keyboard.press('ArrowDown')
+    await page.waitForTimeout(60)
+    assert.equal(await focusedCell(page), '4:name', key)
+  }
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('CSV export writes every page in the order on screen', async () => {
+  const { page } = await openDemo('/export')
+  const names = page.locator('.gridkit-row [role="gridcell"][data-col-id="name"]')
+  const label = page.locator('.gridkit-header-cell[data-col-id="salary"] .gridkit-header-cell-label')
+  const unsorted = await names.allInnerTexts()
+  await label.click()
+  await page.waitForTimeout(150)
+  const shown = await names.allInnerTexts()
+  assert.notDeepEqual(shown, unsorted)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('section').getByRole('button', { name: 'Export CSV' }).click(),
+  ])
+  const lines = (await readFile(await download.path(), 'utf8')).trim().split('\n').slice(1)
+  assert.ok(lines.length > shown.length, 'later pages are included')
+  assert.deepEqual(lines.slice(0, shown.length).map((line) => line.split(',')[1]), shown)
   await page.close()
 })

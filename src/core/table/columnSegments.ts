@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { Column } from '@/core/engine/tanstack/gridKitTable'
+import type { Column, Table } from '@/core/engine/tanstack/gridKitTable'
 import { GRID_Z } from '@/core/stacking'
 import { toPhysicalPinRegion } from './tableUtils'
 
@@ -25,6 +25,15 @@ export function splitColumnSegments<T extends object>(columns: Column<T>[]): Col
   const segments: ColumnSegments<T> = { start: [], center: [], end: [] }
   for (const column of columns) segments[columnSegmentOf(column)].push(column)
   return segments
+}
+
+/**
+ * Visible leaf columns in the order they appear on screen: start, center, end. Pinning moves a column
+ * without changing `getVisibleLeafColumns()`, so anything that follows the screen must use this.
+ */
+export function columnsInRenderOrder<T extends object>(table: Table<T>): Column<T>[] {
+  const { start, center, end } = splitColumnSegments(table.getVisibleLeafColumns())
+  return [...start, ...center, ...end]
 }
 
 /**

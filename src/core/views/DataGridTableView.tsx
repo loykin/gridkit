@@ -352,8 +352,8 @@ export function DataGridTableView<T extends object>({
       </div>
 
       {/* Single shared action menu — custom positioned, no base-ui dependency */}
-      {actionCol && actionMenuOpen && anchorRef.current && (
-        <ActionMenuPopup anchor={anchorRef.current} onClose={() => setActionMenuOpen(false)}>
+      {actionCol && actionMenuOpen && (
+        <ActionMenuPopup anchorRef={anchorRef} onClose={() => setActionMenuOpen(false)}>
           {actionItems.map((item, i) => (
             <button
               key={i}

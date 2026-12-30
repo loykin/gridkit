@@ -2,7 +2,6 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,6 +9,7 @@ import React, {
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { readGridKitVars, sameGridKitVars } from '@/core/utils/readGridKitVars'
+import { useAnchoredPopup } from '@/core/hooks/useAnchoredPopup'
 import { GRID_Z } from '@/core/stacking'
 
 // ── Context ────────────────────────────────────────────────────────────────────
@@ -114,64 +114,24 @@ export function PopoverContent({
 }: PopoverContentProps) {
   const { open, setOpen, triggerRef } = useCtx()
   const popupRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<React.CSSProperties>({ visibility: 'hidden' })
   const [themeVars, setThemeVars] = useState<React.CSSProperties>({})
+  const position = useAnchoredPopup({
+    open,
+    anchorRef: triggerRef,
+    popupRef,
+    onClose: () => setOpen(false),
+    side,
+    align,
+    offset: sideOffset,
+  })
 
-  // Position relative to trigger
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return
-
     const nextThemeVars = readGridKitVars(triggerRef.current)
     setThemeVars((current) => sameGridKitVars(current, nextThemeVars) ? current : nextThemeVars)
-
-    const update = () => {
-      const r = triggerRef.current!.getBoundingClientRect()
-      const next: React.CSSProperties = { visibility: 'visible' }
-
-      if (side === 'bottom') next.top = r.bottom + sideOffset
-      else if (side === 'top') next.bottom = window.innerHeight - r.top + sideOffset
-      else if (side === 'left') next.right = window.innerWidth - r.left + sideOffset
-      else next.left = r.right + sideOffset
-
-      if (side === 'bottom' || side === 'top') {
-        if (align === 'start') next.left = r.left
-        else if (align === 'end') next.right = window.innerWidth - r.right
-        else next.left = r.left + r.width / 2 // center — needs translateX(-50%)
-      }
-
-      setPos(next)
-    }
-
-    update()
-    window.addEventListener('resize', update)
-    window.addEventListener('scroll', update, true)
-    return () => {
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
-    }
-  }, [open, triggerRef, side, align, sideOffset])
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return
-    const handle = (e: MouseEvent) => {
-      if (
-        !popupRef.current?.contains(e.target as Node) &&
-        !triggerRef.current?.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    const timer = setTimeout(() => document.addEventListener('mousedown', handle), 0)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('mousedown', handle)
-    }
-  }, [open, setOpen, triggerRef])
+  }, [open, triggerRef])
 
   if (!open) return null
-
-  const isCenter = (side === 'bottom' || side === 'top') && align === 'center'
 
   return createPortal(
     <div
@@ -181,8 +141,7 @@ export function PopoverContent({
         position: 'fixed',
         zIndex: GRID_Z.portal,
         ...themeVars,
-        ...(isCenter && { transform: 'translateX(-50%)' }),
-        ...pos,
+        ...position,
         ...style,
       }}
     >

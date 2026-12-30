@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
 import type { Virtualizer } from '@tanstack/react-virtual'
+import { columnsInRenderOrder } from '@/core/table/columnSegments'
 
 export interface GridFocusCell {
   rowIndex: number
+  /** Position on screen, which differs from the definition order once a column is pinned. */
   colIndex: number
 }
 
@@ -35,18 +37,14 @@ export function useGridKeyboardNavigation<T extends object>({
   startEdit,
   stopEdit,
 }: UseGridKeyboardNavigationOptions<T>) {
-  const visibleLeafColumns = table.getVisibleLeafColumns()
+  const columnIndexById = new Map(columnsInRenderOrder(table).map((column, index) => [column.id, index]))
   const maxRowIndex = Math.max(rows.length - 1, 0)
-  const maxColIndex = Math.max(visibleLeafColumns.length - 1, 0)
+  const maxColIndex = Math.max(columnIndexById.size - 1, 0)
   const [focusedCell, setFocusedCell] = useState<GridFocusCell>({ rowIndex: 0, colIndex: 0 })
   const [focusActive, setFocusActive] = useState(false)
   const pendingFocusRef = useRef<GridFocusCell | null>(null)
-
-  const columnIndexById = useMemo(() => {
-    const map = new Map<string, number>()
-    visibleLeafColumns.forEach((column, index) => map.set(column.id, index))
-    return map
-  }, [visibleLeafColumns])
+  // Whether a key is ending the edit, so focus belongs back on the cell.
+  const endedByKeyRef = useRef(false)
 
   const clampCell = useCallback((cell: GridFocusCell): GridFocusCell => ({
     rowIndex: Math.min(Math.max(cell.rowIndex, 0), maxRowIndex),
@@ -94,10 +92,29 @@ export function useGridKeyboardNavigation<T extends object>({
     setFocusedCell((current) => clampCell(current))
   }, [clampCell])
 
+  // An editor may refuse Enter and stay open; a press after that decides where focus goes.
+  useEffect(() => {
+    if (!editingCellId) return
+    const handlePointerDown = () => { endedByKeyRef.current = false }
+    document.addEventListener('pointerdown', handlePointerDown, true)
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true)
+  }, [editingCellId])
+
+  // Closing the editor removes the focused input, and the browser drops focus on the body.
+  const wasEditingRef = useRef(false)
+  useLayoutEffect(() => {
+    const ended = wasEditingRef.current && !editingCellId
+    wasEditingRef.current = !!editingCellId
+    if (!ended || !endedByKeyRef.current) return
+    endedByKeyRef.current = false
+    if (enabled && document.activeElement === document.body) focusCellElement(focusedCell)
+  }, [editingCellId, enabled, focusCellElement, focusedCell])
+
   const handleCellKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>, cell: GridFocusCell) => {
     if (!enabled) return
 
     if (editingCellId) {
+      endedByKeyRef.current = event.key === 'Enter' || event.key === 'Escape'
       if (event.key === 'Escape') {
         event.preventDefault()
         stopEdit()
@@ -125,8 +142,8 @@ export function useGridKeyboardNavigation<T extends object>({
 
     if (event.key === 'Enter') {
       const row = rows[cell.rowIndex]
-      const column = visibleLeafColumns[cell.colIndex]
-      const targetCell = row && column ? row.getAllCells().find((item) => item.column.id === column.id) : undefined
+      const columnId = event.currentTarget.dataset.colId
+      const targetCell = row?.getAllCells().find((item) => item.column.id === columnId)
       if (targetCell?.column.columnDef.meta?.editCell) {
         event.preventDefault()
         startEdit(targetCell.id)
@@ -143,7 +160,7 @@ export function useGridKeyboardNavigation<T extends object>({
         checkbox.click()
       }
     }
-  }, [containerRef, editingCellId, enabled, maxColIndex, moveFocus, rows, startEdit, stopEdit, visibleLeafColumns])
+  }, [containerRef, editingCellId, enabled, maxColIndex, moveFocus, rows, startEdit, stopEdit])
 
   return {
     focusedCell: enabled ? focusedCell : undefined,
