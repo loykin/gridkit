@@ -22,13 +22,11 @@ export function useInfiniteScroll({
   const loadMoreRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!enabled || !loadMoreRef.current) return
+    if (!enabled || !hasNextPage || isFetchingNextPage || !fetchNextPage || !loadMoreRef.current) return
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          fetchNextPage?.()
-        }
+        if (entry?.isIntersecting) fetchNextPage()
       },
       { rootMargin },
     )
@@ -37,5 +35,5 @@ export function useInfiniteScroll({
     return () => observer.disconnect()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, rootMargin, enabled])
 
-  return { loadMoreRef }
+  return { loadMoreRef: hasNextPage || isFetchingNextPage ? loadMoreRef : undefined }
 }

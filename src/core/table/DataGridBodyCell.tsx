@@ -14,7 +14,7 @@ interface DataGridBodyCellProps<T extends object> {
   table: Table<T>
   bordered?: boolean
   isLast?: boolean
-  isFillCell?: boolean
+  width: number
   onActionTrigger?: (row: T, el: HTMLElement) => void
   classNames?: DataGridClassNames
   styles?: DataGridStyles
@@ -32,7 +32,7 @@ export function DataGridBodyCell<T extends object>({
   table,
   bordered = false,
   isLast = false,
-  isFillCell = false,
+  width,
   onActionTrigger,
   classNames,
   styles,
@@ -72,7 +72,7 @@ export function DataGridBodyCell<T extends object>({
       data-focused={isVisuallyFocused ? 'true' : undefined}
       data-overflow={meta?.cellOverflow}
       className={cn('gridkit-cell', classNames?.cell)}
-      style={{ ...styles?.cell, ...colStyle(cell.column), ...(isFillCell && { flex: 1, width: 'auto' }) }}
+      style={{ ...styles?.cell, ...colStyle(width) }}
       onKeyDown={isFocusable ? (event) => onCellKeyDown?.(event, { rowIndex, colIndex }) : undefined}
       onFocus={isFocusable ? () => onCellFocus?.({ rowIndex, colIndex }) : undefined}
       onDoubleClick={canEdit && !isEditing ? (e) => { e.stopPropagation(); editingCtx?.startEdit(cell.id) } : undefined}

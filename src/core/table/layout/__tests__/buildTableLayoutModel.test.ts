@@ -17,6 +17,24 @@ function column(id: string, size: number, pinned?: 'left' | 'right'): Column<Row
 const base = { tableWidthMode: 'spacer' as const, enableColumnReordering: true, hasVScroll: false }
 
 describe('buildTableLayoutModel', () => {
+  it('fills only the last unpinned leaf and recomputes from base sizes on each resize', () => {
+    const visibleLeafColumns = [column('a', 100), column('r', 50, 'right'), column('b', 80), column('l', 90, 'left')]
+    for (const viewportWidth of [undefined, 500, 200, 320, 420]) {
+      const model = buildTableLayoutModel({ ...base, visibleLeafColumns, viewportWidth, tableWidthMode: 'fill-last' })
+      const extra = Math.max(0, (viewportWidth ?? 0) - 320)
+      expect(model.columnBoxes.get('b')).toEqual({ left: 100, width: 80 + extra })
+      expect(model.segmentWidths).toEqual({ start: 90, center: 180 + extra, end: 50 })
+      expect(model.totalWidth).toBe(320 + extra)
+    }
+  })
+
+  it('leaves spare space unassigned when every column is pinned', () => {
+    const visibleLeafColumns = [column('l', 90, 'left'), column('r', 50, 'right')]
+    const model = buildTableLayoutModel({ ...base, visibleLeafColumns, viewportWidth: 500, tableWidthMode: 'fill-last' })
+    expect(model.segmentWidths).toEqual({ start: 90, center: 0, end: 50 })
+    expect(model.totalWidth).toBe(140)
+  })
+
   it('orders columns start, center, end regardless of input order', () => {
     const model = buildTableLayoutModel({
       ...base,
@@ -37,7 +55,7 @@ describe('buildTableLayoutModel', () => {
     })
 
     expect(model.pinnedSticky).toBe(true)
-    expect(model.horizontalScrollbarStyle).toEqual({ marginLeft: 90, marginRight: 148 })
+    expect(model.horizontalScrollbarStyle).toEqual({ marginLeft: 90, marginRight: 'calc(140px + var(--gridkit-scrollbar-size, 8px))' })
     expect(model.scrollPadding).toEqual({ left: 90, right: 140 })
   })
 

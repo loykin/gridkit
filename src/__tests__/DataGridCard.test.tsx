@@ -79,8 +79,11 @@ describe('DataGridCard virtualization', () => {
       />,
     )
 
-    expect(container.querySelector('.gridkit-card-virtual-spacer')?.getAttribute('data-virtualized')).toBe('true')
+    expect(container.querySelector('.gridkit-card-grid')?.getAttribute('data-virtualized')).toBe('true')
     await waitFor(() => expect(screen.getByText('Card 0')).toBeInTheDocument())
+    const band = container.querySelector<HTMLElement>('.gridkit-card-virtual-spacer > [data-index="0"]')!
+    expect(band.style.minHeight).toBe('')
+    expect(band.style.height).toBe('')
     expect(screen.queryByText('Card 999')).not.toBeInTheDocument()
     expect(container.querySelectorAll('.gridkit-card').length).toBeLessThan(1000)
   })

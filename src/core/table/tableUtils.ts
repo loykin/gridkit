@@ -9,14 +9,8 @@ export function toPhysicalPinRegion(
   return pin === 'start' ? 'left' : pin === 'end' ? 'right' : undefined
 }
 
-// JS owns all column dimensions. Never set width/flex on individual cells via CSS —
-// only col.getSize() is the source of truth. CSS handles appearance only. Pinning is applied by the
-// row's sticky segment wrappers (RowSegments), never per cell.
-export function colStyle<T extends object>(col: Column<T>): React.CSSProperties {
-  return {
-    width: col.getSize(),
-    flexShrink: 0,
-  }
+export function colStyle(width: number): React.CSSProperties {
+  return { width, boxSizing: 'border-box', flex: 'none' }
 }
 
 export function isPinnedEdge<T extends object>(

@@ -156,12 +156,16 @@ export function PinMatrixHarness() {
       },
     })
 
+    const resetOverflow = feature === 'wide-cell-visible' ? 'visible' : feature === 'wide-cell-hidden' ? 'hidden' : undefined
+    const resetCell = () => (
+      <button type="button" className="gridkit-matrix-reset" style={feature.startsWith('wide-cell') ? { minWidth: 1000 } : undefined}>Reset</button>
+    )
     const leaves: DataGridColumnDef<MatrixRow>[] = narrow
       ? [
           leaf('id', 'ID', 70),
           leaf('name', 'Name', 160),
           leaf('status', 'Status', 110),
-          leaf('reset', 'Reset', 100, { cell: () => <button type="button" className="gridkit-matrix-reset">Reset</button> }),
+          leaf('reset', 'Reset', 100, { cell: resetCell, meta: { cellOverflow: resetOverflow } }),
         ]
       : [
           leaf('id', 'ID', 70, feature === 'tree' ? { cell: ({ row }) => <TreeCell row={row}>{row.original.id}</TreeCell> } : {}),
@@ -173,7 +177,7 @@ export function PinMatrixHarness() {
           leaf('description', 'Description', 220),
           leaf('salary', 'Salary', 130, { meta: { align: 'right' } }),
           leaf('status', 'Status', 120),
-          leaf('reset', 'Reset', 100, { cell: () => <button type="button" className="gridkit-matrix-reset">Reset</button> }),
+          leaf('reset', 'Reset', 100, { cell: resetCell, meta: { cellOverflow: resetOverflow } }),
         ]
 
     if (feature === 'actions') {

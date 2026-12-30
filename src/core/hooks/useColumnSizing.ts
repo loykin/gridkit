@@ -187,6 +187,9 @@ export function useColumnSizing<T extends object>({
         const id = cell.dataset.colId
         if (!id || !fitted.has(id) || id in user) return
         const width = contentWidth(cell)
+        // scrollWidth includes unused space. Only a cut proves that the content
+        // needs more width, otherwise fill-last would become a permanent minimum.
+        if (width <= cell.clientWidth) return
         if (width > (grown[id] ?? measured[id] ?? 0)) grown[id] = width
       })
       if (Object.keys(grown).length > 0) measured = { ...measured, ...grown }
@@ -221,6 +224,7 @@ export function useColumnSizing<T extends object>({
 
   // Container width changes, debounced: rows can reflow the container many times in a row.
   useEffect(() => {
+    if (mode === 'fixed') return
     const el = containerRef.current
     if (!el) return
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -233,7 +237,7 @@ export function useColumnSizing<T extends object>({
       ro.disconnect()
       clearTimeout(timer)
     }
-  }, [measure, containerRef])
+  }, [measure, containerRef, mode])
 
   return {
     sizing,

@@ -1,7 +1,8 @@
 import type { Column, Header, HeaderGroup } from '@/core/engine/tanstack/gridKitTable'
 import type { HeaderGroupLayout } from '@/types'
 import { toPhysicalPinRegion, type PhysicalPinRegion } from './tableUtils'
-import { columnSegmentOf, type ColumnSegment } from './columnSegments'
+import type { TableLayoutModel } from './layout/tableLayoutTypes'
+import type { ColumnSegment } from './columnSegments'
 
 export interface HeaderLayoutPlan<T extends object> {
   width: number
@@ -32,7 +33,7 @@ export interface HeaderLayoutCell<T extends object> {
 
 interface BuildHeaderLayoutPlanInput<T extends object> {
   headerGroups: HeaderGroup<T>[]
-  visibleLeafColumns: Column<T, unknown>[]
+  tableLayout: TableLayoutModel<T>
   layout: HeaderGroupLayout
   rowHeight: number
 }
@@ -59,15 +60,6 @@ function getRegion<T extends object>(columns: Column<T, unknown>[]): PinRegion {
   )
     ? firstPin
     : false
-}
-
-function getLeafLeft<T extends object>(
-  leafColumns: Column<T, unknown>[],
-  offsets: Map<string, number>,
-) {
-  const first = leafColumns[0]
-  if (!first) return 0
-  return offsets.get(first.id) ?? 0
 }
 
 function getSameLeafColumnHeaders<T extends object>(
@@ -130,29 +122,17 @@ function splitByPinRegion<T extends object>(columns: Column<T, unknown>[]) {
 
 export function buildHeaderLayoutPlan<T extends object>({
   headerGroups,
-  visibleLeafColumns,
+  tableLayout,
   layout,
   rowHeight,
 }: BuildHeaderLayoutPlanInput<T>): HeaderLayoutPlan<T> {
-  const visibleLeafColumnIds = new Set(visibleLeafColumns.map((column) => column.id))
-  // Offsets are per segment: a pinned column's position is independent of the scrolled centre.
-  const offsets = new Map<string, number>()
-  const segmentWidths: Record<ColumnSegment, number> = { start: 0, center: 0, end: 0 }
-  let totalWidth = 0
-
-  for (const column of visibleLeafColumns) {
-    const segment = columnSegmentOf(column)
-    offsets.set(column.id, segmentWidths[segment])
-    segmentWidths[segment] += column.getSize()
-    totalWidth += column.getSize()
-  }
-
+  const { columnBoxes, segmentWidths, totalWidth } = tableLayout
   const rawEntries: RawHeaderEntry<T>[] = []
 
   for (const headerGroup of headerGroups) {
     for (const header of headerGroup.headers) {
       const leafColumns = getHeaderLeafColumns(header)
-        .filter((column) => column.getIsVisible() && visibleLeafColumnIds.has(column.id))
+        .filter((column) => column.getIsVisible() && columnBoxes.has(column.id))
       if (leafColumns.length === 0) continue
       rawEntries.push({
         header,
@@ -178,8 +158,8 @@ export function buildHeaderLayoutPlan<T extends object>({
     const isSplit = segments.length > 1
 
     for (const segment of segments) {
-      const width = segment.columns.reduce((sum, column) => sum + column.getSize(), 0)
-      const left = getLeafLeft(segment.columns, offsets)
+      const width = segment.columns.reduce((sum, column) => sum + columnBoxes.get(column.id)!.width, 0)
+      const left = columnBoxes.get(segment.columns[0]!.id)!.left
       const pin = isSplit ? segment.pin : getRegion(segment.columns)
       const isLeafHeader = header.subHeaders.length === 0 && !header.isPlaceholder
       const isPlaceholder = header.isPlaceholder

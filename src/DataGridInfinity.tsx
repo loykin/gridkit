@@ -36,7 +36,7 @@ export function DataGridInfinity<T extends object>(props: DataGridInfinityProps<
     isFetchingNextPage,
     fetchNextPage,
     rootMargin,
-    enabled: !effectiveIsLoading,
+    enabled: !effectiveIsLoading && !effectiveError,
   })
 
   return (

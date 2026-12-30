@@ -1,8 +1,21 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
+import { hasOverflow, useScrollMetric, type ScrollDimensions, type ScrollMetrics } from '@/core/hooks/useScrollResize'
 import { cn } from '@/lib/utils'
 import { GRID_Z } from '@/core/stacking'
 
+const EXTENTS = {
+  vertical: {
+    scroll: (d?: ScrollDimensions) => d?.scrollHeight ?? 0,
+    client: (d?: ScrollDimensions) => d?.clientHeight ?? 0,
+  },
+  horizontal: {
+    scroll: (d?: ScrollDimensions) => d?.scrollWidth ?? 0,
+    client: (d?: ScrollDimensions) => d?.clientWidth ?? 0,
+  },
+}
+
 interface CustomScrollbarProps {
+  metrics: ScrollMetrics
   scrollRef: React.RefObject<HTMLDivElement | null>
   direction: 'vertical' | 'horizontal'
   className?: string
@@ -14,6 +27,7 @@ interface CustomScrollbarProps {
 }
 
 export function CustomScrollbar({
+  metrics,
   scrollRef,
   direction,
   className,
@@ -27,64 +41,23 @@ export function CustomScrollbar({
   const resolvedSize = size ?? 'var(--gridkit-scrollbar-size)'
   const trackRef = useRef<HTMLDivElement>(null)
 
-  // Refs for drag calculations (avoid stale closures)
-  const scrollSizeRef = useRef(0)
-  const clientSizeRef = useRef(0)
-
-  // thumbStart/thumbEnd are fractions of track (0..1)
-  const [thumbStart, setThumbStart] = useState(0)
-  const [thumbEnd, setThumbEnd] = useState(1)
-
-  const sync = useCallback(() => {
+  const [offset, setOffset] = useState(0)
+  useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-
-    const scrollPos = isV ? el.scrollTop : el.scrollLeft
-    const scrollSize = isV ? el.scrollHeight : el.scrollWidth
-    const clientSize = isV ? el.clientHeight : el.clientWidth
-
-    scrollSizeRef.current = scrollSize
-    clientSizeRef.current = clientSize
-
-    // Sub-pixel/rounding error from fill-height layout can leave a few px of
-    // technically-real but functionally-meaningless overflow; ignore it so the
-    // thumb doesn't render as a permanently "full" bar with nothing to scroll.
-    const OVERFLOW_EPSILON_PX = 2
-    if (scrollSize <= clientSize + OVERFLOW_EPSILON_PX) {
-      setThumbStart(0)
-      setThumbEnd(1)
-      return
-    }
-
-    setThumbStart(scrollPos / scrollSize)
-    setThumbEnd((scrollPos + clientSize) / scrollSize)
-     
+    const sync = () => setOffset(isV ? el.scrollTop : el.scrollLeft)
+    sync()
+    el.addEventListener('scroll', sync, { passive: true })
+    return () => el.removeEventListener('scroll', sync)
   }, [scrollRef, isV])
 
-  // Sync immediately on mount (layout effect avoids flash)
-  useLayoutEffect(() => {
-    sync()
-  }, [sync])
-
-  useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-
-    el.addEventListener('scroll', sync, { passive: true })
-
-    const ro = new ResizeObserver(sync)
-    ro.observe(el)
-    // Also observe first child so virtualizer total-height changes are detected
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
-
-    return () => {
-      el.removeEventListener('scroll', sync)
-      ro.disconnect()
-    }
-  }, [scrollRef, sync])
-
-  const thumbFrac = thumbEnd - thumbStart
-  const visible = thumbFrac < 0.9999
+  const scrollSize = useScrollMetric(metrics, EXTENTS[direction].scroll)
+  const clientSize = useScrollMetric(metrics, EXTENTS[direction].client)
+  // Ignore rounding at the fill boundary.
+  const visible = hasOverflow(scrollSize, clientSize)
+  const thumbFrac = visible ? clientSize / scrollSize : 1
+  const thumbStart = visible ? Math.min(Math.max(0, offset / scrollSize), 1 - thumbFrac) : 0
+  const thumbEnd = thumbStart + thumbFrac
 
   const handleThumbMouseDown = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -104,7 +77,7 @@ export function CustomScrollbar({
       const trackPx = isV ? track.clientHeight : track.clientWidth
       const thumbPx = trackPx * thumbFrac
       const delta = (isV ? e.clientY : e.clientX) - startMouse
-      const maxScroll = scrollSizeRef.current - clientSizeRef.current
+      const maxScroll = isV ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
       const scrollDelta = (delta / (trackPx - thumbPx)) * maxScroll
 
       if (isV) el.scrollTop = startScroll + scrollDelta
@@ -131,7 +104,7 @@ export function CustomScrollbar({
       : (e.clientX - rect.left) / rect.width
 
     const targetFrac = Math.max(0, Math.min(1, (clickFrac - thumbFrac / 2) / (1 - thumbFrac)))
-    const maxScroll = scrollSizeRef.current - clientSizeRef.current
+    const maxScroll = isV ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
 
     if (isV) el.scrollTop = targetFrac * maxScroll
     else el.scrollLeft = targetFrac * maxScroll

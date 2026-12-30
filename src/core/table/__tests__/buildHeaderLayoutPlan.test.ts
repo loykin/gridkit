@@ -1,6 +1,13 @@
 import type { Column, Header, HeaderGroup } from '@/core/engine/tanstack/gridKitTable'
 import { describe, expect, it } from 'vitest'
 import { buildHeaderLayoutPlan } from '../buildHeaderLayoutPlan'
+import { buildTableLayoutModel } from '../layout/buildTableLayoutModel'
+
+function layoutFor(visibleLeafColumns: Column<Row>[], viewportWidth?: number) {
+  return buildTableLayoutModel({
+    visibleLeafColumns, viewportWidth, tableWidthMode: 'fill-last', hasVScroll: false, enableColumnReordering: false,
+  })
+}
 
 interface Row {
   a: string
@@ -83,11 +90,19 @@ function tanStackUngroupedFixture() {
 }
 
 describe('buildHeaderLayoutPlan', () => {
+  it('includes the filled leaf in its parent width without changing the column size', () => {
+    const { columns, headerGroups } = fixture()
+    const plan = buildHeaderLayoutPlan({ headerGroups, tableLayout: layoutFor(columns, 500), layout: 'span', rowHeight: 36 })
+    expect(plan.cells.find(cell => cell.id === 'group')?.width).toBe(420)
+    expect(plan.cells.find(cell => cell.id === 'c')?.width).toBe(300)
+    expect(columns[2]!.getSize()).toBe(140)
+  })
+
   it('renders placeholder cells in padded mode', () => {
     const { columns, headerGroups } = fixture()
     const plan = buildHeaderLayoutPlan({
       headerGroups,
-      visibleLeafColumns: columns,
+      tableLayout: layoutFor(columns),
       layout: 'padded',
       rowHeight: 36,
     })
@@ -100,7 +115,7 @@ describe('buildHeaderLayoutPlan', () => {
     const { columns, headerGroups } = fixture()
     const plan = buildHeaderLayoutPlan({
       headerGroups,
-      visibleLeafColumns: columns,
+      tableLayout: layoutFor(columns),
       layout: 'span',
       rowHeight: 36,
     })
@@ -113,7 +128,7 @@ describe('buildHeaderLayoutPlan', () => {
     const { columns, headerGroups } = tanStackUngroupedFixture()
     const plan = buildHeaderLayoutPlan({
       headerGroups,
-      visibleLeafColumns: columns,
+      tableLayout: layoutFor(columns),
       layout: 'padded',
       rowHeight: 36,
     })
@@ -126,7 +141,7 @@ describe('buildHeaderLayoutPlan', () => {
     const { columns, headerGroups } = tanStackUngroupedFixture()
     const plan = buildHeaderLayoutPlan({
       headerGroups,
-      visibleLeafColumns: columns,
+      tableLayout: layoutFor(columns),
       layout: 'span',
       rowHeight: 36,
     })
@@ -152,7 +167,7 @@ describe('buildHeaderLayoutPlan', () => {
 
     const plan = buildHeaderLayoutPlan({
       headerGroups,
-      visibleLeafColumns: [a, b, c],
+      tableLayout: layoutFor([a, b, c]),
       layout: 'span',
       rowHeight: 36,
     })
@@ -183,7 +198,7 @@ describe('buildHeaderLayoutPlan', () => {
 
     const plan = buildHeaderLayoutPlan({
       headerGroups,
-      visibleLeafColumns: [a, b, c],
+      tableLayout: layoutFor([a, b, c]),
       layout: 'padded',
       rowHeight: 36,
     })
@@ -196,7 +211,7 @@ describe('buildHeaderLayoutPlan', () => {
     const { columns, headerGroups } = fixture()
     const plan = buildHeaderLayoutPlan({
       headerGroups,
-      visibleLeafColumns: columns,
+      tableLayout: layoutFor(columns),
       layout: 'padded',
       rowHeight: 36,
     })
@@ -217,7 +232,7 @@ describe('buildHeaderLayoutPlan', () => {
     const leaves = [a, b, c, d, e].map((col) => header({ id: col.id, depth: 0, col }))
     const plan = buildHeaderLayoutPlan({
       headerGroups: [{ id: '0', headers: leaves }] as unknown as HeaderGroup<Row>[],
-      visibleLeafColumns: [a, b, c, d, e],
+      tableLayout: layoutFor([a, b, c, d, e]),
       layout: 'padded',
       rowHeight: 36,
     })
@@ -243,7 +258,7 @@ describe('buildHeaderLayoutPlan', () => {
         { id: '0', headers: [group] },
         { id: '1', headers: [aLeaf, bLeaf] },
       ] as unknown as HeaderGroup<Row>[],
-      visibleLeafColumns: [a, b],
+      tableLayout: layoutFor([a, b]),
       layout: 'padded',
       rowHeight: 36,
     })

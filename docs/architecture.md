@@ -73,9 +73,51 @@ filter rows use the same segments, and full-width rows (empty, group, detail) st
 to the visible area. Why: [decisions/0002](decisions/0002-single-dom-rows-with-sticky-pinning.md).
 Layout rules: [playbooks/styling.md](playbooks/styling.md).
 
-Layout values come from one model, `buildTableLayoutModel` (`src/core/table/layout/`): segment widths,
-total width, whether pinned segments stick, scroll padding. Header cell positions come from
-`buildHeaderLayoutPlan`.
+`buildTableLayoutModel` (`src/core/table/layout/`) resolves leaf widths and segment-relative offsets
+in `columnBoxes`, segment widths, total width, sticky behaviour and scroll padding. Body, loading,
+fill and filter rows use those boxes directly. `buildHeaderLayoutPlan` combines them into header spans.
+The body is the only horizontal scroll source. Its table clips horizontal paint at the full
+table width, so visible content cannot extend the scroll range past the header. Auto sizing
+records a content width only when it exceeds the available cell interior. This keeps a temporary
+fill allocation out of the grow-only measurements. See [decision 0005](decisions/0005-column-widths.md).
+
+The shell measures the available host space after padding, toolbar, gaps and footer.
+The table consumes the resulting frame ceiling through a vertical flex layout. The
+header keeps its natural height and the body shrinks to fit. Fixed column sizing
+does not subscribe to container resizes for width distribution.
+
+## Virtual rows and scroll extent
+
+Table, list and card views choose when their viewport is bounded. They share
+`useRowVirtualizer` for estimates, overscan and fractional border-box measurements.
+A table row includes its detail panel. The unit in a list is one item and in a card view
+it is a whole horizontal band. The virtualizer supplies the total height and leading offset.
+The browser lays out mounted siblings in sequence.
+
+`useScrollResize` reads viewport and scroll metrics after React commits and on viewport
+resize into one snapshot per viewport. `useScrollMetric` subscribes to a single value of it, and only
+a change of that value renders the subscriber. The table layout reads the content width and whether
+the body scrolls; only the tracks read the scroll height, which changes on almost every scroll step.
+Changing scrollbar mode keeps the viewport, sentinel and mounted rows in place.
+CSS Grid resolves responsive tracks once, on the outer grid; virtual bands inherit them with
+`subgrid`. The card view reads the resolved
+track count on commits and viewport resize. It groups cards once for rendering and
+measurement. Each band key includes the track count and ordered card IDs.
+A direct content child marked `data-virtualized="true"` gets its height from the
+virtualizer, so it is excluded from content observation. Natural content stays observed
+across loading, empty and view changes. The table body owns both scrollbars. List, card
+and chat use the shell track. The infinite scroll sentinel handles page requests independently.
+The estimate never sets a minimum on mounted rows. A card band measures its tallest
+card plus the vertical gap unless it is the last band. See [decision 0006](decisions/0006-virtual-window.md)
+and [decision 0007](decisions/0007-card-estimates.md).
+
+A row ID or list item key identifies a measurement. A multi-card band uses its
+ordered member IDs. Keep these identities stable across sorting and filtering.
+TanStack is the only writer of the vertical position after a measurement. `useRowVirtualizer` reads
+whether the viewport is at its real end and selects the end or start anchor. The virtual viewport
+disables browser scroll anchoring. The shell owns the scrollbar and the infinite scroll hook owns
+the page request and loader. Neither decides whether to keep the viewport at the end.
+See [decision 0008](decisions/0008-virtual-scroll-end.md).
 
 ## Types and extension points
 

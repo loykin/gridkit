@@ -7,6 +7,14 @@
 No prop is renamed or removed. What changed is which widths are reported, how columns are sized, and
 when rows show the pointer cursor.
 
+## Filled columns and visible overflow
+
+The last unpinned column in `fill-last` takes spare space without permanently increasing its
+auto-sized width. Cell widths include padding and borders even in apps without a CSS reset.
+Visible content can cross adjacent cells but stops at the table's horizontal edge. If controls
+relied on scrolling beyond that edge, allocate their full width in the column or use a portal
+for floating content. Keep the horizontal clip on `.gridkit-table` when customising styles.
+
 ## Stored widths
 
 - `onColumnSizingChange` and `statePersistence` now carry only the widths the user set (a resize, or

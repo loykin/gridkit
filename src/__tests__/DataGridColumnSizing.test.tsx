@@ -389,7 +389,9 @@ describe('useColumnSizing — meta width options', () => {
     Object.fromEntries(table.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
 
   beforeEach(() => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 600)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.colId ? parseFloat(this.style.width) : 600
+    })
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -407,6 +409,20 @@ describe('useColumnSizing — meta width options', () => {
 
     act(() => table!.setColumnSizing((previous) => ({ ...previous, a: 40, b: 400 })))
     await waitFor(() => expect(sizesOf(table!)).toEqual({ a: 120, b: 150, x: 330 }))
+  })
+
+  it('never records spare fill-last space as auto-sized content', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.clientWidth
+    })
+    let table: Table<Item> | undefined
+    const columns: DataGridColumnDef<Item>[] = [
+      { accessorKey: 'a', size: 100 },
+      { accessorKey: 'b', size: 100, meta: { autoSize: true } },
+    ]
+    const view = render(<DataGrid data={items} columns={columns} tableWidthMode="fill-last" onTableReady={(value) => { table = value }} />)
+    await waitFor(() => expect(view.container.querySelector<HTMLElement>('.gridkit-cell[data-col-id="b"]')?.style.width).toBe('500px'))
+    expect(sizesOf(table!)).toEqual({ a: 100, b: 100 })
   })
 
   it('grows a meta.autoSize column to its content and leaves the others alone', async () => {
@@ -438,7 +454,9 @@ describe('useColumnSizing — columnSizingMode', () => {
     Object.fromEntries(table.getVisibleLeafColumns().map((column) => [column.id, column.getSize()]))
 
   beforeEach(() => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 600)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.colId ? parseFloat(this.style.width) : 600
+    })
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.dataset.colId ? 180 : 0
     })

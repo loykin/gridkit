@@ -39,7 +39,7 @@ const FILTER = args.get('filter')
 const EXECUTABLE = args.get('executable')
 const CHECK = args.get('check') === '1'
 const CONNECT = args.get('connect')
-const EXPECTED_CASES = 584
+const EXPECTED_CASES = 615
 const PORT = 5179
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const TOL = 1.5
@@ -66,6 +66,14 @@ function buildCases() {
     }
   }
   if (!ONLY || ONLY === 'features') {
+    for (const feature of ['wide-cell', 'wide-cell-hidden', 'wide-cell-visible']) {
+      for (const narrow of ['0', '1']) for (const width of WIDTHS) {
+        cases.push({ group: 'features', pin: 'none', layout: 'fixed', width, content: 'plain', narrow, feature, theme: 'default' })
+      }
+      for (const pin of ['l1', 'lr']) {
+        cases.push({ group: 'features', pin, layout: 'fixed', width: 'fill-last', content: 'plain', narrow: '1', feature, theme: 'mui' })
+      }
+    }
     for (const feature of FEATURES) for (const pin of ['none', 'l2', 'r1', 'lr']) for (const layout of ['auto', 'fixed']) {
       cases.push({ group: 'features', pin, layout, width: 'spacer', content: 'wrap-center', narrow: '0', feature, theme: 'default' })
     }
@@ -80,6 +88,13 @@ function buildCases() {
     }
   }
   if (!ONLY || ONLY === 'interactions') {
+    for (const view of ['table', 'list', 'card']) {
+      cases.push({ group: 'interactions', kind: 'end-' + view })
+    }
+    cases.push({ group: 'interactions', kind: 'infinite-scroll' })
+    for (const kind of ['virtual-list', 'virtual-card', 'virtual-table']) {
+      cases.push({ group: 'interactions', kind })
+    }
     for (const pin of ['none', 'l2', 'r1', 'lr']) {
       cases.push({ group: 'interactions', kind: 'keyboard', pin, layout: 'fixed', width: 'spacer', content: 'plain', narrow: '0', feature: 'keyboard', theme: 'default' })
       cases.push({ group: 'interactions', kind: 'drag', pin, layout: 'auto', width: 'spacer', content: 'wrap-center', narrow: '0', feature: 'drag', theme: 'default' })
@@ -92,6 +107,11 @@ function buildCases() {
 }
 
 const caseUrl = (c) => {
+  if (c.kind?.startsWith('end-')) return BASE_URL + '/__virtual-scroll?view=' + c.kind.slice(4)
+  if (c.kind === 'infinite-scroll') return `${BASE_URL}/infinity`
+  if (c.kind === 'virtual-list') return BASE_URL + '/list'
+  if (c.kind === 'virtual-card') return BASE_URL + '/views-fill'
+  if (c.kind === 'virtual-table') return BASE_URL + '/__pin-matrix?layout=fixed&width=fill-last&pin=lr&rows=10000&content=plain'
   const q = new URLSearchParams({ pin: c.pin, layout: c.layout, width: c.width, content: c.content, narrow: c.narrow, feature: c.feature, theme: c.theme, ...(c.rows && { rows: c.rows }) })
   return `${BASE_URL}/__pin-matrix?${q}`
 }
@@ -188,6 +208,7 @@ function snapshot() {
   return {
     view,
     scroller: scroller ? { scrollLeft: scroller.scrollLeft, scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth, maxLeft: scroller.scrollWidth - scroller.clientWidth } : null,
+    headerLeft: header?.querySelector('.gridkit-header-scroll')?.scrollLeft,
     scrollerCount: scrollers.length,
     cells, headers, coverIssues, hitIssues, wrapIssues,
     rowCount: rowEls.length,
@@ -333,6 +354,13 @@ function evaluateStatic(c, s, results) {
   put('I5-cover-opaque', s.coverIssues.length ? JSON.stringify(s.coverIssues) : null)
   put('I5-hit-test', s.hitIssues.length ? JSON.stringify(s.hitIssues) : null)
   put('I8-scroll-range', checkScrollRange(s))
+  if (c.feature.startsWith('wide-cell')) {
+    put('I2-scroll-sync', s.headerLeft === s.scroller.scrollLeft ? null : `header ${s.headerLeft} vs body ${s.scroller.scrollLeft}`)
+    // Use the fixture's declared sizes, independent of the measured header and body.
+    const total = c.narrow === '1' ? 440 : 1140
+    const expected = Math.max(total, s.scroller.clientWidth)
+    put('I8-content-range', s.scroller.scrollWidth === expected ? null : `scrollWidth ${s.scroller.scrollWidth} vs ${expected}`)
+  }
   put('I9-row-elements', checkRowElements(s))
   if (c.feature === 'empty') {
     put('I6-empty-once', s.empties.length !== 1 ? `${s.empties.length} empty messages` : null)
@@ -429,6 +457,224 @@ async function runCore(page, c) {
 async function runInteraction(page, c) {
   const results = {}
   await page.goto(caseUrl(c))
+  if (c.kind.startsWith('end-')) {
+    const viewport = page.locator(c.kind === 'end-table' ? '.gridkit-body-scroll' : '.gridkit-scroll-container')
+    await viewport.locator('[data-index="0"]').waitFor()
+    const sample = async () => {
+      await settle(page)
+      return viewport.evaluate(el => ({
+        top: el.scrollTop, remaining: el.scrollHeight - el.clientHeight - el.scrollTop,
+        last: Number([...el.querySelectorAll('[data-index]')].at(-1).dataset.index),
+      }))
+    }
+    const move = async fraction => {
+      await viewport.evaluate((el, f) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * f }, fraction)
+      return sample()
+    }
+    const grow = async height => {
+      await viewport.evaluate((el, h) => {
+        const last = [...el.querySelectorAll('[data-index]')].at(-1)
+        last.style.minHeight = h + 'px'
+      }, height)
+      return sample()
+    }
+    const start = await sample()
+    await page.getByText('Load', { exact: true }).click()
+    await settle(page)
+    const middle = await move(0.45)
+    const reading = await grow(180)
+    const end = await move(1)
+    await page.getByText('Load', { exact: true }).click()
+    await settle(page)
+    const resized = await grow(220)
+    await viewport.evaluate(el => { el.style.maxHeight = el.clientHeight - 80 + 'px' })
+    const smaller = await sample()
+    const changed = await grow(250)
+    await viewport.evaluate(el => { el.style.maxHeight = '' })
+    await settle(page)
+    await move(1)
+    await viewport.evaluate(el => { el.scrollTop -= 8 })
+    const up = await sample()
+    const away = await grow(310)
+    await move(1)
+    await page.getByText('Append', { exact: true }).click()
+    const appended = await sample()
+    await move(0)
+    await page.getByText('Reverse', { exact: true }).click()
+    await settle(page)
+    const first = await viewport.locator('[data-index="0"]').innerText()
+    // Jump into unmeasured rows straight after continuous scrolling.
+    await viewport.evaluate(async el => {
+      for (let i = 0; i < 12; i++) {
+        el.scrollTop += 120
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      }
+      // Let the last rows commit. A jump that lands between a measurement and its commit is
+      // clamped to the old extent (decision 0008, Consequences).
+      for (let i = 0; i < 2; i++) await new Promise(resolve => requestAnimationFrame(resolve))
+      el.scrollTop = el.scrollHeight
+    })
+    const rapid = await sample()
+    await viewport.evaluate(el => { el.scrollTop -= 40 })
+    await page.waitForTimeout(200)
+    const anchor = await viewport.evaluate(el => {
+      const items = el.querySelectorAll('[data-index]')
+      const visible = [...items].find(item => item.getBoundingClientRect().bottom > el.getBoundingClientRect().top)
+      const position = { index: visible.dataset.index, top: visible.getBoundingClientRect().top }
+      const first = items[0], last = items[items.length - 1]
+      first.style.minHeight = first.offsetHeight + 40 + 'px'
+      last.style.minHeight = last.offsetHeight + 100 + 'px'
+      return position
+    })
+    const simultaneous = await sample()
+    const drift = await viewport.locator('[data-index="' + anchor.index + '"]').evaluate(el => el.getBoundingClientRect().top)
+    if (Math.abs(drift - anchor.top) > 1 || Math.abs(simultaneous.remaining - 140) > 1) throw new Error('Compensation mistaken for end ' + JSON.stringify(simultaneous))
+    // Real input: wheel to the end, wheel away, then drag the thumb from the top to the end.
+    await page.goto(caseUrl(c))
+    await viewport.locator('[data-index="0"]').waitFor()
+    await page.getByText('Load', { exact: true }).click()
+    await settle(page)
+    await viewport.hover()
+    let wheel = await sample()
+    for (let i = 0; i < 40 && wheel.remaining > 1; i++) {
+      await page.mouse.wheel(0, 4000)
+      wheel = await sample()
+    }
+    const wheelGrown = await grow(180)
+    await page.mouse.wheel(0, -120)
+    await page.waitForTimeout(250)
+    const wheelUp = await sample()
+    const wheelAway = await grow(280)
+    await move(0)
+    const track = page.locator(c.kind === 'end-table' ? '.gridkit-body-wrapper' : '.gridkit-scroll-frame')
+    const boxes = await track.evaluate(el => [...el.querySelectorAll('.gridkit-scrollbar-thumb')]
+      .map(t => t.getBoundingClientRect()).filter(r => r.height > r.width).map(r => [r.x + r.width / 2, r.y + r.height / 2]))
+    const frame = await viewport.boundingBox()
+    await page.mouse.move(...boxes[0])
+    await page.mouse.down()
+    await page.mouse.move(boxes[0][0], frame.y + frame.height * 0.6, { steps: 8 })
+    await page.mouse.move(boxes[0][0], frame.y + frame.height + 40, { steps: 8 })
+    await page.mouse.up()
+    const dragged = await sample()
+    const input = { wheel, wheelGrown, wheelUp, wheelAway, dragged }
+    if (wheel.remaining > 1 || wheelGrown.remaining > 1 || wheelUp.remaining < 50
+      || Math.abs(wheelAway.top - wheelUp.top) > 1 || dragged.remaining > 1) throw new Error('Input ' + JSON.stringify(input))
+    if (c.kind !== 'end-table') {
+      await page.goto(caseUrl(c) + '&paging=1')
+      await viewport.locator('[data-index="0"]').waitFor()
+      await settle(page)
+      const original = await viewport.elementHandle()
+      await page.getByText('Switch', { exact: true }).click()
+      await page.setViewportSize({ width: 750, height: 920 })
+      await settle(page)
+      await move(1)
+      await page.waitForFunction(() => Number(document.querySelector('output').textContent) > 0, null, { timeout: 2000 })
+      if (!await viewport.evaluate((el, old) => el === old, original)) throw new Error('Scrollbar switch replaced the viewport')
+      if (c.kind === 'end-card') {
+        const cols = await viewport.evaluate(el => [el.querySelector('[data-index]').children.length, getComputedStyle(el.querySelector('.gridkit-card-grid')).gridTemplateColumns.split(' ').length])
+        if (cols[0] !== cols[1]) throw new Error('Stale card columns ' + cols)
+      }
+      await page.setViewportSize({ width: 1000, height: 900 })
+      await settle(page)
+    }
+    const ok = start.top === 0 && start.remaining > 0 && middle.top > 0 && Math.abs(middle.top - reading.top) <= 1
+      && end.last === (c.kind === 'end-card' ? 250 : 500) && Math.abs(end.remaining) <= 1
+      && smaller.remaining === 80 && changed.top === smaller.top && changed.remaining >= 110
+      && Math.abs(resized.remaining) <= 1 && resized.top > end.top
+      && Math.abs(up.remaining - 8) <= 1 && Math.abs(up.top - away.top) <= 1 && away.remaining >= 67
+      && appended.remaining > 320 && first.includes('600') && Math.abs(rapid.remaining) <= 1
+      && rapid.last === (c.kind === 'end-card' ? 300 : 600)
+    return { 'I15-end': { ok, msg: JSON.stringify({ start, middle, reading, end, resized, smaller, changed, up, away, appended, first, rapid }) } }
+  }
+  if (c.kind === 'virtual-card') {
+    const spacer = page.locator('.gridkit-card-virtual-spacer').first()
+    await spacer.waitFor()
+    await settle(page)
+    // Check both sides of the estimate. A shorter band must release the space
+    // again, with only the requested gap between it and the next band.
+    const samples = []
+    for (const [height, gap] of [[48, 0], [190, 0], [48, 0], [48, 12]]) {
+      await spacer.evaluate((el, { height, gap }) => {
+        el.style.setProperty('--gridkit-card-gap', gap + 'px')
+        for (const card of el.children[0].children) {
+          card.firstElementChild.style.height = height + 'px'
+        }
+      }, { height, gap })
+      await settle(page)
+      samples.push(await spacer.evaluate((el, { height, gap }) => {
+        const viewport = el.closest('.gridkit-scroll-container')
+        const band = el.children[0]
+        const step = el.children[1].getBoundingClientRect().top - band.getBoundingClientRect().top
+        const thumb = viewport.closest('.gridkit-scroll-frame').querySelector('.gridkit-scrollbar-thumb')
+        const fraction = 1 - (parseFloat(thumb.style.top) + parseFloat(thumb.style.bottom)) / 100
+        const thumbError = Math.abs(fraction * viewport.scrollHeight - viewport.clientHeight)
+        return { expected: height + gap, step, extent: el.offsetHeight,
+          declared: Number.parseFloat(el.style.height), range: viewport.scrollHeight, thumbError }
+      }, { height, gap }))
+    }
+    await spacer.evaluate(el => {
+      const viewport = el.closest('.gridkit-scroll-container')
+      viewport.scrollTop = viewport.scrollHeight
+    })
+    await settle(page)
+    const last = await spacer.evaluate(el => {
+      const band = el.lastElementChild
+      return { index: band.dataset.index, trailing: band.offsetHeight - band.firstElementChild.offsetHeight }
+    })
+    const ok = samples.every(s => Math.abs(s.expected - s.step) <= 1 && Math.abs(s.extent - s.declared) <= 1
+      && s.range >= s.extent && s.thumbError <= 1)
+      && Math.abs(samples[1].extent - samples[0].extent - 142) <= 1
+      && Math.abs(samples[2].extent - samples[0].extent) <= 1
+      && last.index === '166' && last.trailing === 0
+    return { 'I14-window': { ok, msg: JSON.stringify({ samples, last }) } }
+  }
+  if (c.kind === 'virtual-list' || c.kind === 'virtual-table') {
+    const list = c.kind === 'virtual-list'
+    const viewport = page.locator(list ? '.gridkit-scroll-container:has(.gridkit-list-virtual-spacer)' : '.gridkit-body-scroll').first()
+    await viewport.locator('[data-index="0"]').waitFor()
+    await settle(page)
+    const metrics = await viewport.evaluate(async (el, list) => {
+      let maxGap = 0
+      let maxIndex = 0
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+      const steps = list ? [1, 0.34, 0.76, 0, 1] : Array.from({ length: 32 }, (_, i) => i + 1)
+      for (const step of steps) {
+        el.scrollTop = list ? step * (el.scrollHeight - el.clientHeight) : step * 240
+        await frame()
+        const rows = [...el.querySelectorAll('[data-index]')]
+        maxIndex = Math.max(maxIndex, Number(rows.at(-1)?.dataset.index))
+        const boxes = rows.map(row => row.getBoundingClientRect())
+        for (let i = 1; i < boxes.length; ++i) {
+          maxGap = Math.max(maxGap, Math.abs(boxes[i].top - boxes[i - 1].bottom))
+        }
+        if (list) for (let i = 0; i < 8; i++) await frame()
+      }
+      return { maxGap, maxIndex }
+    }, list)
+    await settle(page)
+    return { 'I14-window': { ok: metrics.maxGap <= 1 && metrics.maxIndex >= (list ? 19 : 200), msg: JSON.stringify(metrics) } }
+  }
+  if (c.kind === 'infinite-scroll') {
+    // The static infinity fixture never appends rows. Exercise real page loads and
+    // the first jump into unmeasured rows, before the sentinel requests more data.
+    const body = page.locator('.gridkit-body-scroll')
+    await body.locator('[data-index="0"]').waitFor()
+    await settle(page)
+    for (const last of [49, 99]) {
+      const height = await body.evaluate(el => el.scrollHeight)
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight })
+      await body.locator(`[data-index="${last}"]`).waitFor()
+      await page.waitForFunction(previous => {
+        const scroller = document.querySelector('.gridkit-body-scroll')
+        return scroller.scrollHeight > previous + scroller.clientHeight
+      }, height)
+      await settle(page)
+    }
+    await body.evaluate(el => { el.scrollTop = 0 })
+    await body.locator('[data-index="0"]').waitFor()
+    await settle(page)
+    return { 'I10-infinite-scroll': { ok: true } }
+  }
   await page.waitForSelector('[data-testid="pin-matrix"] .gridkit-body-wrapper')
   await settle(page)
 
@@ -580,11 +826,19 @@ async function main() {
       while (next < cases.length) {
         const c = cases[next++]
         let results
+        const resizeErrors = []
+        const onError = error => {
+          if (error.message.includes('ResizeObserver loop')) resizeErrors.push(error.message)
+        }
+        page.on('pageerror', onError)
         try {
           results = c.group === 'interactions' ? await runInteraction(page, c) : await runCore(page, c)
         } catch (error) {
           results = { 'RUN-ERROR': { ok: false, msg: String(error.message ?? error).split('\n')[0] } }
+        } finally {
+          page.off('pageerror', onError)
         }
+        results['I13-resize-delivery'] = resizeErrors.length ? { ok: false, msg: resizeErrors.join(', ') } : { ok: true }
         report.push({ id: caseId(c), url: caseUrl(c).replace(BASE_URL, ''), ...c, results })
         if (report.length % 25 === 0) process.stderr.write(`  ${report.length}/${cases.length}\n`)
       }

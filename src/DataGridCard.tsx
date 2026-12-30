@@ -1,5 +1,5 @@
 import type { DataGridCardProps } from '@/types'
-import { useGridKitView } from '@/core/view-sdk/useGridKitView'
+import { useDataGridBase } from '@/core/hooks/useDataGridBase'
 import { useInfiniteScroll } from '@/core/hooks/useInfiniteScroll'
 import { DataGridCardView } from '@/core/views/DataGridCardView'
 import { IconsProvider } from '@/core/IconsContext'
@@ -34,9 +34,10 @@ export function DataGridCard<T extends object>(props: DataGridCardProps<T>) {
     scrollbar,
   } = props
 
-  const { wrapperRef, containerRef, table, rows, queryState } = useGridKitView({
+  const { wrapperRef, containerRef, table, rows, queryState } = useDataGridBase({
     ...props,
     pagination: undefined,
+    enableColumnResizing: false,
     columnSizingMode: 'fixed',
   })
   const effectiveError = error ?? (props.queryMode === 'backend' ? queryState.error : null)
@@ -47,7 +48,7 @@ export function DataGridCard<T extends object>(props: DataGridCardProps<T>) {
     isFetchingNextPage,
     fetchNextPage,
     rootMargin,
-    enabled: !effectiveIsLoading,
+    enabled: !effectiveIsLoading && !effectiveError,
   })
 
   return (

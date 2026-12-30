@@ -70,7 +70,9 @@ export function DataGridShell<T extends object>({
       fillParent={fillParent}
       openBottom={openBottom}
       frameView="table"
-      frameHidden={!isSized}
+      // TableScrollbars owns both axes inside the body.
+      scrollbar={error ? undefined : { mode: 'hidden' }}
+      frameHidden={!error && !isSized}
       classNames={classNames}
       styles={shellStyles}
       footer={footer?.(table)}

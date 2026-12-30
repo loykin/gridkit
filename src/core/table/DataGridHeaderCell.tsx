@@ -3,7 +3,7 @@ import { flexRender, type Header, type Table } from '@/core/engine/tanstack/grid
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
-import type { DataGridClassNames, TableViewConfig, TableWidthMode } from '@/types'
+import type { DataGridClassNames, TableViewConfig } from '@/types'
 import type { HeaderLayoutCell } from './buildHeaderLayoutPlan'
 import { SortIndicator } from '@/features/sorting/SortIndicator'
 import { HeaderFilterControl } from '@/features/filters/components/HeaderFilterControl'
@@ -88,28 +88,19 @@ function getAriaSort<T extends object>(header: Header<T, unknown>) {
 
 function getHeaderCellStyle<T extends object>({
   layoutCell,
-  isFillLast,
   transform,
   transition,
   isDragging,
 }: {
   layoutCell: HeaderLayoutCell<T>
-  isFillLast: boolean
   transform?: string
   transition?: string
   isDragging?: boolean
 }): React.CSSProperties {
-  // Positioned inside its own column segment (DataGridHeaderLayout); fill-last stretches to the
-  // centre segment's right edge.
-  const stretch = isFillLast && !layoutCell.pin
-
   return {
     position: 'absolute',
     top: layoutCell.top,
     left: layoutCell.left,
-    right: stretch ? 0 : undefined,
-    width: stretch ? undefined : layoutCell.width,
-    minWidth: stretch ? layoutCell.width : undefined,
     height: layoutCell.height,
     display: 'flex',
     alignItems: 'center',
@@ -124,7 +115,6 @@ function getHeaderCellStyle<T extends object>({
 export interface HeaderCellFrameProps<T extends object> extends HeaderCellContentProps<T> {
   layoutCell: HeaderLayoutCell<T>
   bordered?: boolean
-  tableWidthMode?: TableWidthMode
   isLast: boolean
   classNames?: DataGridClassNames
   styles?: import('@/types').DataGridStyles
@@ -140,7 +130,6 @@ export function DataGridHeaderCellFrame<T extends object>({
   table,
   layoutCell,
   bordered,
-  tableWidthMode = 'spacer',
   isLast,
   classNames,
   styles,
@@ -157,7 +146,6 @@ export function DataGridHeaderCellFrame<T extends object>({
   customFilterComponents,
   dragHandleProps,
 }: HeaderCellFrameProps<T>) {
-  const isFillLast = tableWidthMode === 'fill-last' && isLast
   const { isLeafHeader, colSpan, rowSpan, isPlaceholder, pin } = layoutCell
   const canSort = isLeafHeader && header.column.getCanSort()
   const meta = header.column.columnDef.meta
@@ -183,11 +171,10 @@ export function DataGridHeaderCellFrame<T extends object>({
       className={cn('gridkit-header-cell', classNames?.headerCell)}
       style={{ ...getHeaderCellStyle({
         layoutCell,
-        isFillLast,
         transform,
         transition,
         isDragging,
-      }), ...styles?.headerCell }}
+      }), ...styles?.headerCell, width: layoutCell.width, boxSizing: 'border-box' }}
       onClick={canSort && !enableColumnMenu ? header.column.getToggleSortingHandler() : undefined}
     >
       <DataGridHeaderCellContent

@@ -224,7 +224,7 @@ export function ViewsFillTab() {
             <p className="text-xs font-medium text-muted-foreground">
               DataGridCard — {ALL_DATA.length} rows · virtualized
             </p>
-            <div className="h-[420px] min-h-0 rounded border border-dashed border-border p-3">
+            <div className="h-[420px] min-h-0 rounded border border-dashed border-border p-3 [--gridkit-card-gap:10px]">
               <DataGridCard
                 fillContainer
                 data={ALL_DATA}

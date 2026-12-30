@@ -599,7 +599,9 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: max(0px, calc(var(--gridkit-radius) - 1px));
+  /* Not radius - 1px: opaque content would cover the border's antialiased inner edge and thin
+     the corners. The frame paints the same background behind the gap. */
+  border-radius: var(--gridkit-radius);
 }
 .gridkit-shell[data-visual-overflow="visible"],
 .gridkit-frame-inner[data-visual-overflow="visible"] {
@@ -618,7 +620,8 @@
 .gridkit-shell[data-fill-parent="true"] .gridkit-frame-chat .gridkit-frame-inner {
   overflow: auto;
 }
-/* Table fill: inner participates in flex to fill height */
+/* Table fill: the frame owns the height; inner and container shrink inside it */
+.gridkit-frame-table.gridkit-frame--fill .gridkit-frame-inner,
 .gridkit-shell[data-fill-parent="true"] .gridkit-frame-table .gridkit-frame-inner {
   display: flex;
   flex-direction: column;
@@ -631,6 +634,11 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+/* TanStack already compensates for measured rows above the reader. */
+.gridkit-scroll-container:has(> [data-virtualized="true"]),
+.gridkit-body-scroll:has(> [data-virtualized="true"]) {
+  overflow-anchor: none;
+}
 .gridkit-scroll-container[data-scrollbar="custom"],
 .gridkit-scroll-container[data-scrollbar="hidden"] {
   scrollbar-width: none;
@@ -641,6 +649,9 @@
 }
 
 .gridkit-table {
+  /* Visible cells can paint across neighbours. Stop at the table edge without
+     creating a scroll container that would capture sticky segments. */
+  overflow-x: clip;
   font-size: 14px;
 }
 
@@ -669,38 +680,14 @@
 }
 
 .gridkit-container {
-  position: relative;
-  min-width: 0;
   overflow: hidden;
   background: var(--gridkit-background);
-}
-.gridkit-container--fill {
-  min-height: 0;
-  max-height: var(--gridkit-fill-table-max-height);
-}
-.gridkit-shell[data-fill-parent="true"] .gridkit-container {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.gridkit-body-wrapper {
-  position: relative;
 }
 .gridkit-table-load-more {
   display: flex;
   justify-content: center;
   padding: 8px 0;
 }
-.gridkit-shell[data-fill-parent="true"] .gridkit-header {
-  flex-shrink: 0;
-}
-.gridkit-shell[data-fill-parent="true"] .gridkit-body-wrapper {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
 .gridkit-header {
   overflow: hidden;
   background: var(--gridkit-header-background);
@@ -947,7 +934,6 @@
   align-items: center;
   overflow: hidden;
   overflow: clip;
-  overflow-clip-margin: 1px;
   padding: 4px var(--gridkit-cell-padding-x, 12px);
   font-size: 13px;
   white-space: nowrap;

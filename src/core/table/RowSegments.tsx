@@ -9,8 +9,7 @@ export interface RowSegmentCellInfo {
   segment: ColumnSegment
   /** Last column of its segment. */
   isLast: boolean
-  /** Last centre column in fill-last mode: grows to the centre segment's width. */
-  isFillCell: boolean
+  width: number
 }
 
 /**
@@ -27,7 +26,6 @@ export function RowSegments<T extends object>({
   /** Spacer that fills the centre segment in spacer mode. */
   showSpacer?: boolean
 }) {
-  const fillLast = layout.tableWidthMode === 'fill-last'
   return (
     <>
       {SEGMENTS.map((segment) => {
@@ -40,7 +38,7 @@ export function RowSegments<T extends object>({
               return renderCell(column, {
                 segment,
                 isLast,
-                isFillCell: fillLast && segment === 'center' && isLast,
+                width: layout.columnBoxes.get(column.id)!.width,
               })
             })}
             {segment === 'center' && showSpacer && (

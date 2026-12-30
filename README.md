@@ -317,7 +317,7 @@ Group header resize is intentionally disabled. Group header width is always the 
 | `headerAlign` | `'left' \| 'center' \| 'right'` | Override leaf header label and sort icon alignment; defaults to `align`. Filter, pin, and menu buttons keep their existing positions. |
 | `pin` | `'left' \| 'right'` | Pin column at definition level |
 | `wrap` | `boolean` | Allow multi-line content; row height adjusts automatically |
-| `cellOverflow` | `'visible' \| 'hidden'` | Override cell overflow per column. Default is `clip`. Use `'visible'` for Badge, Avatar, or Chip components with border-radius or box-shadow. Content paints over the cells to its right and the rows below; pinned columns cover it, and the table's scroll container clips it. Use a portal for dropdowns that must escape the table viewport |
+| `cellOverflow` | `'visible' \| 'hidden'` | Override cell overflow per column. Default is `clip`. Use `'visible'` for Badge, Avatar, or Chip components with border-radius or box-shadow. Content paints over neighbouring cells and rows. Pinned columns cover it. Visible content stops at the horizontal table edge and adds no extra scrolling. Use a portal for dropdowns that must escape the table viewport |
 | `filterType` | `'text' \| 'select' \| 'multi-select' \| 'number' \| 'date' \| 'date-range' \| 'datetime' \| 'datetime-range' \| 'custom' \| false` | Filter input type for this column |
 | `filterParams.width` | `number` | Filter popover width in px for icon-mode filter popovers and row-mode multi-select popups. Does not resize the column menu popover |
 | `filterParams.maxOptionsHeight` | `number` | Multi-select option list max height in px. Defaults to `192` |
@@ -655,7 +655,7 @@ const columns = useMemo<DataGridColumnDef<User>[]>(
 const data = useMemo(() => rowsFromQuery ?? [], [rowsFromQuery])
 ```
 
-For large table views, set a fixed `tableHeight` so virtualization can keep DOM work bounded to the visible rows plus overscan. `DataGridList` and `DataGridCard` virtualize with `enableVirtualization`, which needs a bounded scroll container: a fixed `containerHeight` or `tableHeight`, `fillContainer`, or `fillParent`. `DataGridChat` is not virtualized, because loading older items at the top and sticking to the bottom need stricter scroll handling.
+For large table views, set a fixed `tableHeight` so virtualization can keep DOM work bounded to the visible rows plus overscan. `DataGridList` and `DataGridCard` virtualize with `enableVirtualization`, with a fixed `containerHeight` or `tableHeight`, a `maxTableHeight`, `fillContainer`, or `fillParent`. `DataGridChat` is not virtualized, because loading older items at the top and sticking to the bottom need stricter scroll handling.
 
 Use `fillContainer` when a grid should fit inside an existing app panel without forcing short data to stretch. Use `fillParent` when the grid should always fill a parent-owned height. Both props work across all view variants (`DataGrid`, `DataGridCard`, `DataGridList`, `DataGridChat`).
 
@@ -1054,7 +1054,20 @@ const store = useDataStore<Row>({
 
 Every view shares the same column definitions, sorting, filtering, search and data layer ([Data](#data)). For a layout none of them covers, see [Custom views](#custom-views).
 
+Virtual tables, lists and cards keep the end visible when you scroll all the way down
+and measurements change the height of the same rows. A new array with the same
+ordered row keys preserves this behaviour. Scroll up to keep reading at
+your current position. Loading the next page leaves the new rows ahead of you.
+If the height estimate is far below the real height, one fast scroll can stop short of the end;
+set `estimateRowHeight` or `estimateCardHeight` close to the real height.
+Supply a stable `getRowId` when rows can change order. Lists also use `itemKey`
+for measurements when supplied.
+
 ### DataGridInfinity (Infinite Scroll)
+
+With a bounded height, the table uses `estimateRowHeight` for unseen rows. As you scroll,
+it measures mounted rows and lays them out together. An estimate close to the
+typical row height reduces adjustments to the scrollbar as new rows come into view.
 
 ```tsx
 import { DataGridInfinity } from '@loykin/gridkit'
@@ -1170,7 +1183,7 @@ List views use the shared row/data/filtering props, but omit table-only options 
 | `itemPadding` | `number` | `0` | Padding in px around the list body |
 | `containerHeight` | `string \| number \| 'auto'` | `'auto'` | Preferred list container height |
 | `tableHeight` | `string \| number \| 'auto'` | `'auto'` | Compatibility alias for `containerHeight` |
-| `enableVirtualization` | `boolean` | `false` | Render only the visible item window. Requires a fixed `containerHeight`, `tableHeight`, `fillContainer`, or `fillParent` |
+| `enableVirtualization` | `boolean` | `false` | Render the visible window plus overscan with a fixed height, `maxTableHeight`, `fillContainer`, or `fillParent` |
 | `estimateRowHeight` | `number` | `48` | Estimated item height in px for virtualization |
 | `overscan` | `number` | `10` | Items rendered outside the visible window when virtualized |
 | `headerLeft` | `ReactNode \| (table: Table<T>) => ReactNode` | — | Toolbar content on the left. Function form receives the table instance |
@@ -1259,8 +1272,8 @@ All [shared props](#shared-props-datagrid-datagridinfinity-datagriddrag-datagrid
 | `minCardWidth` | `number` | `240` | Minimum card width in px; column count adjusts automatically |
 | `minColumns` | `number` | `1` | The grid never collapses below this number of columns |
 | `cardColumns` | `number` | — | Fixed column count; overrides `minCardWidth` and `minColumns` |
-| `enableVirtualization` | `boolean` | `false` | Render only the visible card row band. Requires a fixed `containerHeight`, `tableHeight`, `fillContainer`, or `fillParent` |
-| `estimateCardHeight` | `number` | `200` | Estimated height in px of one card row band for virtualization |
+| `enableVirtualization` | `boolean` | `false` | Render visible card bands plus overscan. Requires a fixed `containerHeight` or `tableHeight`, a `maxTableHeight`, `fillContainer`, or `fillParent` |
+| `estimateCardHeight` | `number` | `200` | Estimated height in px of an unmeasured band, including spacing. Measured bands can be shorter or taller |
 | `overscan` | `number` | `3` | Card row bands to render outside the visible window when virtualized |
 | `hasNextPage` | `boolean` | — | Whether more pages exist |
 | `isFetchingNextPage` | `boolean` | — | Show loading indicator at the bottom |
@@ -1270,11 +1283,19 @@ All [shared props](#shared-props-datagrid-datagridinfinity-datagriddrag-datagrid
 | `classNames` | `DataGridCardClassNames` | — | Slot-based class injection (`root`, `frame`, `card`, `footer`, …) |
 | `styles` | `DataGridCardStyles` | — | Slot-based inline styles; same keys as `classNames` |
 
+Responsive virtual cards use the same CSS Grid tracks, padding and horizontal gap
+as regular cards. Changing the height estimate updates unseen bands while retaining
+measurements for existing keys.
+
+For virtual cards, choose an estimate close to the tallest card in a typical row plus the gap.
+As rows are measured, the scrollbar can change length. Use `styles.card.minHeight`
+to set a minimum explicitly.
+
 #### Card CSS variables
 
 | Variable | Default | Description |
 |---|---|---|
-| `--gridkit-card-gap` | `16px` | Gap between cards |
+| `--gridkit-card-gap` | `16px` | Gap between cards in the grid and between virtual bands. No gap follows the last band |
 | `--gridkit-card-padding` | `16px` | Padding around the grid |
 
 ### DataGridChat (Message Timeline View)
@@ -2220,7 +2241,9 @@ interface DataGridAgentChatClassNames extends DataGridChatClassNames {
 
 #### `styles` merge policy
 
-Internal styles (virtualization positions, column widths) are applied first; user `styles` override on top:
+User `styles` generally override internal styles. The table reserves header and body cell
+widths and border-box sizing for alignment. The virtual spacer also owns its height and leading
+offset. A typical row merges styles as follows.
 
 ```ts
 style={{ ...internalStyle, ...styles?.row }}
@@ -2277,7 +2300,7 @@ Use CSS variables (`--gridkit-*`) for colors, spacing, and typography. Reserve `
 | `estimateRowHeight` | `number` | — | Override virtualizer estimate independently of `rowHeight` |
 | `overscan` | `number` | `10` | Rows to render outside the visible area |
 | `bordered` | `boolean` | `false` | Show vertical dividers between columns |
-| `tableWidthMode` | `'spacer' \| 'fill-last' \| 'independent'` | `'spacer'` | How remaining horizontal space is distributed |
+| `tableWidthMode` | `'spacer' \| 'fill-last' \| 'independent'` | `'spacer'` | With `fill-last`, the last unpinned column takes any spare width. It keeps its base size when space runs out. Oversized content clips at the cell edge by default. Include padding in the size you allocate for custom controls |
 | `onRowClick` | `(row: T) => void` | — | Row click handler |
 | `rowCursor` | `boolean` | on when `onRowClick` is set | Pointer cursor and clickable hover on rows, list items and cards. `true` or `false` overrides the default |
 | `classNames` | `DataGridClassNames` | — | Slot-based class injection (`root`, `frame`, `header`, `body`, `footer`, `row`, `cell`, …) |

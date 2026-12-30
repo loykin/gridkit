@@ -40,14 +40,6 @@ type AllowEntry = Declaration & { reason: string }
 
 // Exact (selector, property, value) triples. Each one names why it is still CSS-owned.
 const ALLOWLIST: AllowEntry[] = [
-  // Shell / container layout: sizes the grid inside its host, not column geometry.
-  { selector: '.gridkit-container', property: 'position', value: 'relative', reason: 'containing block for scrollbars/overlays' },
-  { selector: '.gridkit-container', property: 'min-width', value: '0', reason: 'shell flex child' },
-  { selector: '.gridkit-shell[data-fill-parent="true"] .gridkit-container', property: 'flex', value: '1 1 auto', reason: 'fillParent shell layout' },
-  { selector: '.gridkit-shell[data-fill-parent="true"] .gridkit-header', property: 'flex-shrink', value: '0', reason: 'fillParent shell layout' },
-  { selector: '.gridkit-shell[data-fill-parent="true"] .gridkit-body-wrapper', property: 'flex', value: '1 1 auto', reason: 'fillParent shell layout' },
-  { selector: '.gridkit-body-wrapper', property: 'position', value: 'relative', reason: 'containing block for custom scrollbars' },
-
   // Card view's empty state shares the class; block-level, so the width is redundant for the table view.
   { selector: '.gridkit-empty-row', property: 'width', value: '100%', reason: 'Card view empty state' },
 

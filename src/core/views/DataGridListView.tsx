@@ -1,6 +1,6 @@
+import { useRowVirtualizer, virtualViewport, virtualWindow } from '@/core/hooks/useRowVirtualizer'
 import type React from 'react'
 import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
-import type { Virtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
 import { showRowCursor } from '@/core/utils/showRowCursor'
 import { useIcons } from '@/core/IconsContext'
@@ -36,17 +36,15 @@ interface DataGridListViewProps<T extends object>
     | 'classNames'
     | 'styles'
     | 'scrollbar'
+    | 'enableVirtualization'
+    | 'estimateRowHeight'
+    | 'overscan'
   > {
   wrapperRef: React.RefObject<HTMLDivElement | null>
   containerRef: React.RefObject<HTMLDivElement | null>
   table: Table<T>
   rows: Row<T>[]
   loadMoreRef?: React.RefObject<HTMLDivElement | null>
-  virtual?: boolean
-  rowVirtualizer?: Virtualizer<HTMLElement, Element>
-  virtualEstimateSize?: number
-  virtualInitialHeight?: number
-  virtualOverscan?: number
 }
 
 export function DataGridListView<T extends object>({
@@ -79,15 +77,24 @@ export function DataGridListView<T extends object>({
   classNames,
   styles,
   scrollbar,
-  virtual,
-  rowVirtualizer,
-  virtualEstimateSize = 48,
-  virtualInitialHeight = 480,
-  virtualOverscan = 10,
+  enableVirtualization = false,
+  estimateRowHeight = 48,
+  overscan,
 }: DataGridListViewProps<T>) {
   const icons = useIcons()
   const labels = useGridKitLabels()
   const effectiveEmptyMessage = emptyMessage ?? labels.noData
+  const { bounded, initialHeight } = virtualViewport(containerHeight ?? tableHeight, maxTableHeight, fillContainer || fillParent)
+  const { virtual, virtualizer } = useRowVirtualizer({
+    rows,
+    itemKey,
+    containerRef,
+    enabled: enableVirtualization && bounded && !error && !isLoading,
+    initialHeight,
+    estimateSize: estimateRowHeight,
+    gap: itemGap,
+    overscan,
+  })
   const listStyle = {
     '--gridkit-list-gap': `${itemGap}px`,
     '--gridkit-list-padding': `${itemPadding}px`,
@@ -98,9 +105,10 @@ export function DataGridListView<T extends object>({
     style?: React.CSSProperties,
     measureRef?: (node: Element | null) => void,
     dataIndex?: number,
+    key?: React.Key,
   ) => (
     <div
-      key={itemKey?.(row) ?? row.id}
+      key={key ?? itemKey?.(row) ?? row.id}
       ref={measureRef}
       data-index={dataIndex}
       className={cn(
@@ -140,43 +148,17 @@ export function DataGridListView<T extends object>({
       )
     }
 
-    if (virtual && rowVirtualizer) {
-      const virtualItems = rowVirtualizer.getVirtualItems()
-      const fallbackCount = Math.min(
-        rows.length,
-        Math.ceil(virtualInitialHeight / virtualEstimateSize) + virtualOverscan,
-      )
-      const itemEntries = virtualItems.length > 0
-        ? virtualItems.map((virtualRow) => ({
-            index: virtualRow.index,
-            start: virtualRow.start,
-            measureRef: rowVirtualizer.measureElement,
-          }))
-        : Array.from({ length: fallbackCount }, (_, index) => ({
-            index,
-            start: index * virtualEstimateSize,
-            measureRef: rowVirtualizer.measureElement,
-          }))
-
+    if (virtual) {
+      const { entries, style } = virtualWindow(virtualizer)
       return (
         <div className={cn('gridkit-list-items', classNames?.content)} style={{ ...listStyle, ...styles?.content }} data-virtualized="true">
           <div
             className="gridkit-list-virtual-spacer"
-            style={{ height: rowVirtualizer.getTotalSize() || rows.length * virtualEstimateSize }}
+            style={{ ...style, display: 'flex', flexDirection: 'column', gap: itemGap }}
           >
-            {itemEntries.map((virtualRow) => {
+            {entries.map((virtualRow) => {
               const row = rows[virtualRow.index]!
-              return renderItemWrapper(
-                row,
-                {
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  transform: `translateY(${virtualRow.start}px)`,
-                },
-                virtualRow.measureRef,
-                virtualRow.index,
-              )
+              return renderItemWrapper(row, { flexShrink: 0 }, virtualizer.measureElement, virtualRow.index, virtualRow.key)
             })}
           </div>
         </div>

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { Table } from '@/core/engine/tanstack/gridKitTable'
 import { cn } from '@/lib/utils'
 import { DataGridToolbar } from '@/core/controls/DataGridToolbar'
+import { useScrollResize } from '@/core/hooks/useScrollResize'
 import { CustomScrollbar } from '@/core/table/CustomScrollbar'
 import { useGridKitUI } from '@/core/UIAdapterContext'
 import type { GridKitClassNames, GridKitHeaderSlot, GridKitScrollbarConfig, GridKitStyles } from '@/types'
@@ -100,7 +101,6 @@ export function GridKitShell<T extends object>({
   }, [fillContainer, fillParent])
 
   const toolbarFrameRef = useRef<HTMLDivElement | null>(null)
-  const tableWrapperRef = useRef<HTMLDivElement | null>(null)
   // Inner frame: the actual scroll/clip container (used by Card/List/Chat virtualization and custom scrollbar)
   const innerFrameRef = useRef<HTMLDivElement | null>(null)
   const footerFrameRef = useRef<HTMLDivElement | null>(null)
@@ -116,8 +116,7 @@ export function GridKitShell<T extends object>({
     }
 
     const shell = wrapperRef.current
-    const tableWrapper = tableWrapperRef.current
-    if (!shell || !tableWrapper || typeof ResizeObserver === 'undefined') return
+    if (!shell || typeof ResizeObserver === 'undefined') return
 
     const measure = () => {
       // shell now hugs its content (no forced height:100%), so its own
@@ -155,10 +154,8 @@ export function GridKitShell<T extends object>({
     }
 
     const observer = new ResizeObserver(measure)
-    observer.observe(shell)
-    if (shell.parentElement) observer.observe(shell.parentElement)
+    observer.observe(shell.parentElement ?? shell)
     if (toolbarFrameRef.current) observer.observe(toolbarFrameRef.current)
-    observer.observe(tableWrapper)
     if (footerFrameRef.current) observer.observe(footerFrameRef.current)
     measure()
 
@@ -166,10 +163,8 @@ export function GridKitShell<T extends object>({
   }, [effectiveFillContainer, footer, headerLeft, headerRight, wrapperRef])
 
   const fillStyle = effectiveFillContainer && fillTableMaxHeight != null
-    ? ({
-        '--gridkit-fill-table-max-height': `${fillTableMaxHeight}px`,
-        maxHeight: `${fillTableMaxHeight}px`,
-      } as React.CSSProperties)
+    // The budget covers the frame's border.
+    ? { boxSizing: 'border-box' as const, maxHeight: `${fillTableMaxHeight}px` }
     : undefined
 
   // Height/max-height go on the outer frame; overflow (from resolveContainerHeight) goes on the inner.
@@ -190,9 +185,9 @@ export function GridKitShell<T extends object>({
 
   const scrollbarMode = scrollbar?.mode ?? 'custom'
 
+  const scrollMetrics = useScrollResize(innerFrameRef, scrollbarMode === 'custom')
   const scrollContainer = (
     <div
-      ref={tableWrapperRef}
       className={cn(
         'gridkit-frame',
         `gridkit-frame-${frameView}`,
@@ -242,10 +237,13 @@ export function GridKitShell<T extends object>({
       )}
 
       <div className="gridkit-table-stack">
-        {scrollbarMode === 'custom' ? (
-          <div className={cn('gridkit-scroll-frame', effectiveFillContainer && 'gridkit-scroll-frame--fill')}>
-            {scrollContainer}
+        {/* Keep the viewport and its observers mounted when the track changes. */}
+        <div className={cn('gridkit-scroll-frame', effectiveFillContainer && 'gridkit-scroll-frame--fill')}
+          style={scrollbarMode === 'custom' ? undefined : { display: 'contents' }}>
+          {scrollContainer}
+          {scrollbarMode === 'custom' && (
             <CustomScrollbar
+              metrics={scrollMetrics}
               scrollRef={innerFrameRef}
               direction="vertical"
               size={scrollbar?.size}
@@ -254,8 +252,8 @@ export function GridKitShell<T extends object>({
               style={scrollbar?.trackStyle}
               thumbStyle={scrollbar?.thumbStyle}
             />
-          </div>
-        ) : scrollContainer}
+          )}
+        </div>
 
         {footer && (
           <div ref={footerFrameRef} className={cn('gridkit-footer', classNames?.footer)} style={styles?.footer}>

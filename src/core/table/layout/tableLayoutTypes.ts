@@ -11,6 +11,8 @@ export interface TableLayoutModel<T extends object> {
   /** Visible leaf columns in render order: start, center, end. */
   columns: Column<T>[]
   segments: ColumnSegments<T>
+  /** Final border-box widths and segment-relative offsets, keyed by leaf id. */
+  columnBoxes: ReadonlyMap<string, { left: number; width: number }>
   segmentWidths: Record<ColumnSegment, number>
   totalWidth: number
   tableWidthMode: TableWidthMode
@@ -22,7 +24,7 @@ export interface TableLayoutModel<T extends object> {
    */
   pinnedSticky: boolean
   horizontalScrollbarStyle: React.CSSProperties
-  /** clientWidth of the body scroller; full-width rows (empty, group, detail) stick to it. */
+  /** Content width of the body scroller; full-width rows (empty, group, detail) stick to it. */
   viewportWidth?: number
   /** Keeps keyboard-focused / scrolled-into-view centre cells clear of the sticky segments. */
   scrollPadding: { left: number; right: number }

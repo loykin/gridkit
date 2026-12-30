@@ -72,7 +72,7 @@ export function DataGridBodyRow<T extends object>({
       <RowSegments
         layout={layout}
         showSpacer={showSpacer}
-        renderCell={(column, { isLast, isFillCell }) => {
+        renderCell={(column, { isLast, width }) => {
           const cell = cellsByColumn.get(column.id)
           if (!cell) return null
           return (
@@ -83,7 +83,7 @@ export function DataGridBodyRow<T extends object>({
               table={table}
               bordered={bordered}
               isLast={isLast}
-              isFillCell={isFillCell}
+              width={width}
               onActionTrigger={onActionTrigger}
               classNames={classNames}
               styles={styles}

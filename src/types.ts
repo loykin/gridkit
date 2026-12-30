@@ -744,9 +744,9 @@ export interface DataGridCardProps<T extends object> extends DataGridBaseProps<T
    */
   enableVirtualization?: boolean
   /**
-   * Estimated height in px for one virtualized card row.
+   * Estimated height in px for an unmeasured card row, including its gap.
    * A card row is one horizontal band containing N cards.
-   * Use the tallest expected card height in that row.
+   * Measured rows can be shorter or taller than the estimate.
    * Default: 200
    */
   estimateCardHeight?: number
@@ -757,13 +757,13 @@ export interface DataGridCardProps<T extends object> extends DataGridBaseProps<T
 export interface DataGridListProps<T extends object> extends GridKitCoreProps<T> {
   /** Render function for each list item. Receives the TanStack Row — use row.original for data. */
   renderItem: (row: Row<T>) => ReactNode
-  /** Override the React key for each rendered item. Defaults to row.id. */
+  /** Stable key for rendering and measuring each item. Defaults to row.id. */
   itemKey?: (row: Row<T>) => string
   /** Gap in px between list items. Defaults to 0. */
   itemGap?: number
   /** Padding in px around the list body. Defaults to 0. */
   itemPadding?: number
-  /** Enable item virtualization. Requires containerHeight or tableHeight to be fixed. */
+  /** Enable item virtualization with a fixed height, maxTableHeight or a fill mode. */
   enableVirtualization?: boolean
   /** Estimated item height in px for list virtualization. Defaults to 48. */
   estimateRowHeight?: number

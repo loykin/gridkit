@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useLayoutEffect, useMemo } from 'react'
+import React, { useState, useCallback, useLayoutEffect, useMemo } from 'react'
 import { type Row, type Table } from '@/core/engine/tanstack/gridKitTable'
 import { cn } from '@/lib/utils'
 import { useIcons } from '@/core/IconsContext'
@@ -7,7 +7,8 @@ import { useTableViewMetrics } from '@/core/TableViewMetricsContext'
 import { ScrollTable } from '@/core/table/ScrollTable'
 import type { DataGridStyles, TableViewConfig } from '@/types'
 import { useTableScrollSync } from '@/core/hooks/useTableScrollSync'
-import { useTableVirtualizer } from '@/core/hooks/useTableVirtualizer'
+import { hasOverflow, useScrollMetric, useScrollResize, type ScrollDimensions } from '@/core/hooks/useScrollResize'
+import { useRowVirtualizer } from '@/core/hooks/useRowVirtualizer'
 import { useActionMenu } from '@/core/hooks/useActionMenu'
 import { useGridKeyboardNavigation } from '@/core/hooks/useGridKeyboardNavigation'
 import { DataGridBody } from '@/core/table/DataGridBody'
@@ -43,6 +44,9 @@ export interface DataGridTableViewProps<T extends object> extends Omit<
 // ─────────────────────────────────────────────────────────────────────────────
 // DataGridTableView (main)
 // ─────────────────────────────────────────────────────────────────────────────
+
+const selectVScroll = (d?: ScrollDimensions) => !!d && hasOverflow(d.scrollHeight, d.clientHeight)
+const selectWidth = (d?: ScrollDimensions) => d?.width
 
 export function DataGridTableView<T extends object>({
   table,
@@ -135,17 +139,15 @@ export function DataGridTableView<T extends object>({
 
   // ── Scroll sync ────────────────────────────────────────────────────────────
   const { headerScrollRef, bodyScrollRef, syncScroll } = useTableScrollSync()
-  const bodyWrapperRef = React.useRef<HTMLDivElement | null>(null)
-  const [fillBodyMaxHeight, setFillBodyMaxHeight] = useState<number | undefined>()
   const hasFixedTableHeight = tableHeight != null && tableHeight !== 'auto'
   const hasFixedScrollContainer =
     hasFixedTableHeight || fillParent === true || fillContainer === true
 
   // ── Virtualizer ────────────────────────────────────────────────────────────
-  const { virtual, virtualizer: rowVirtualizer } = useTableVirtualizer({
+  const { virtual, virtualizer: rowVirtualizer } = useRowVirtualizer({
     rows,
-    enabledByLayout: hasFixedScrollContainer,
-    bodyScrollRef,
+    enabled: hasFixedScrollContainer && !isLoading,
+    containerRef: bodyScrollRef,
     estimateSize: metrics.estimateRowHeight,
     overscan,
   })
@@ -166,24 +168,9 @@ export function DataGridTableView<T extends object>({
   })
 
   // ── Track vertical scroll visibility and viewport width of the body scroller ──
-  const [hasVScroll, setHasVScroll] = useState(false)
-  const [viewportWidth, setViewportWidth] = useState<number | undefined>()
-  const checkVScroll = useCallback(() => {
-    const el = bodyScrollRef.current
-    if (!el) return
-    setHasVScroll(el.scrollHeight > el.clientHeight)
-    setViewportWidth(el.clientWidth)
-  }, [bodyScrollRef])
-
-  useEffect(() => {
-    const el = bodyScrollRef.current
-    if (!el) return
-    const ro = new ResizeObserver(checkVScroll)
-    ro.observe(el)
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
-    checkVScroll()
-    return () => ro.disconnect()
-  }, [bodyScrollRef, checkVScroll])
+  const scrollMetrics = useScrollResize(bodyScrollRef)
+  const hasVScroll = useScrollMetric(scrollMetrics, selectVScroll)
+  const viewportWidth = useScrollMetric(scrollMetrics, selectWidth)
 
   // Hold the sticky decision while a column is being resized: flipping it mid-drag would move the
   // column out from under the pointer. It is re-evaluated when the resize ends.
@@ -199,62 +186,11 @@ export function DataGridTableView<T extends object>({
   })
   heldStickyRef.current = layout.pinnedSticky
 
-  useLayoutEffect(() => {
-    if (!fillContainer || fillParent || hasFixedTableHeight) {
-      setFillBodyMaxHeight(undefined)
-      return
-    }
-
-    const container = containerRef.current
-    const tableWrapper = container?.parentElement
-    const shell = tableWrapper?.parentElement
-    if (!container || !tableWrapper || typeof ResizeObserver === 'undefined') return
-
-    const measure = () => {
-      const tableMaxHeight = Number.parseFloat(
-        getComputedStyle(tableWrapper).getPropertyValue('--gridkit-fill-table-max-height'),
-      )
-      if (!(tableMaxHeight > 0)) return
-
-      const headerHeight = showHeader
-        ? (headerScrollRef.current?.getBoundingClientRect().height ?? 0)
-        : 0
-      const containerStyle = getComputedStyle(container)
-      const borderY =
-        (Number.parseFloat(containerStyle.borderTopWidth) || 0) +
-        (Number.parseFloat(containerStyle.borderBottomWidth) || 0)
-      // Same rounding-bias fix as GridKitShell's own fill-height calc: flooring here
-      // stacks another ~1px of loss on top of it, so round instead.
-      const next = Math.round(tableMaxHeight - headerHeight - borderY)
-
-      setFillBodyMaxHeight((current) => {
-        if (next <= 0) return current
-        return current === next ? current : next
-      })
-    }
-
-    const observer = new ResizeObserver(measure)
-    if (shell) observer.observe(shell)
-    observer.observe(tableWrapper)
-    observer.observe(container)
-    if (headerScrollRef.current) observer.observe(headerScrollRef.current)
-    if (bodyWrapperRef.current) observer.observe(bodyWrapperRef.current)
-    window.addEventListener('resize', measure)
-    measure()
-
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [
-    containerRef,
-    fillContainer,
-    fillParent,
-    hasFixedTableHeight,
-    headerScrollRef,
-    showHeader,
-    tableHeight,
-  ])
+  // The shell supplies the frame ceiling. A non-shrinking header and
+  // shrinkable body divide that space without measuring the resulting layout.
+  const frameLayout: React.CSSProperties = fillParent || (fillContainer && !hasFixedTableHeight)
+    ? { display: 'flex', flexDirection: 'column', minHeight: 0, flex: fillParent ? '1 1 auto' : undefined }
+    : {}
 
   // Body wrapper: fixed height when tableHeight is set so hscroll stays inside
   const toCSS = (v: string | number) => (typeof v === 'number' ? `${v}px` : v)
@@ -267,9 +203,7 @@ export function DataGridTableView<T extends object>({
       : fillParent
         ? { flex: '1 1 auto', minHeight: 0 }
         : fillContainer
-          ? fillBodyMaxHeight != null
-            ? { maxHeight: toCSS(fillBodyMaxHeight) }
-            : {}
+          ? { flex: '0 1 auto', minHeight: 0 }
           : maxTableHeight != null
             ? { maxHeight: toCSS(maxTableHeight) }
             : {}),
@@ -315,11 +249,11 @@ export function DataGridTableView<T extends object>({
           minWidth: 0,
           isolation: 'isolate',
           contain: 'layout paint',
+          ...frameLayout,
           ...styles?.content,
         }}
         className={cn(
           'gridkit-container',
-          fillContainer && !fillParent && 'gridkit-container--fill',
           classNames?.content,
         )}
         role="grid"
@@ -352,7 +286,6 @@ export function DataGridTableView<T extends object>({
 
         {/* Body scroll container + scrollbars */}
         <div
-          ref={bodyWrapperRef}
           className={cn(
             'gridkit-body-wrapper',
             fillContainer && !fillParent && 'gridkit-body-wrapper--fill',
@@ -370,7 +303,7 @@ export function DataGridTableView<T extends object>({
             }}
             onScroll={syncScroll}
           >
-            <ScrollTable style={{ width: layout.totalWidth, minWidth: '100%' }}>
+            <ScrollTable data-virtualized={virtual && !isLoading ? 'true' : undefined} style={{ width: layout.totalWidth, minWidth: '100%' }}>
               <DetailRowContext value={detailRowCtx}>
                 <EditingCellContext value={editingCtx}>
                   <DataGridBody
@@ -411,6 +344,7 @@ export function DataGridTableView<T extends object>({
           </div>
 
           <TableScrollbars
+            metrics={scrollMetrics}
             bodyScrollRef={bodyScrollRef}
             horizontalStyle={layout.horizontalScrollbarStyle}
           />

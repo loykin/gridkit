@@ -1,6 +1,6 @@
-import React, { useLayoutEffect, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useRowVirtualizer, virtualViewport, virtualWindow } from '@/core/hooks/useRowVirtualizer'
 import { cn } from '@/lib/utils'
 import { showRowCursor } from '@/core/utils/showRowCursor'
 import { useIcons } from '@/core/IconsContext'
@@ -46,6 +46,18 @@ interface DataGridCardViewProps<T extends object>
   rows: Row<T>[]
   loadMoreRef?: React.RefObject<HTMLDivElement | null>
 }
+
+// A card band is the unit of both rendering and measurement. Include the
+// track count because the same final partial band can wrap at a new width.
+export function cardBands<T extends { id: string }>(rows: T[], columns: number) {
+  return Array.from({ length: Math.ceil(rows.length / columns) }, (_, index) => {
+    const cards = rows.slice(index * columns, (index + 1) * columns)
+    return { cards, id: JSON.stringify([columns, ...cards.map(row => row.id)]) }
+  })
+}
+
+// CSS sizes the tracks once, on the outer grid. The spacer and each band inherit them.
+const BAND_TRACKS: React.CSSProperties = { display: 'grid', gridColumn: '1 / -1', gridTemplateColumns: 'subgrid' }
 
 function resolveGridColumns(cardColumns?: number, minCardWidth = 240, minColumns = 1): string {
   if (cardColumns != null) return `repeat(${cardColumns}, 1fr)`
@@ -93,50 +105,29 @@ export function DataGridCardView<T extends object>({
   const labels = useGridKitLabels()
   const effectiveEmptyMessage = emptyMessage ?? labels.noData
 
-  // Track container width to compute column count for row-group virtualization
-  const [measuredCols, setMeasuredCols] = useState(cardColumns ?? minColumns)
-  useLayoutEffect(() => {
-    if (cardColumns != null || !enableVirtualization) return
-    const el = containerRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const update = () => {
-      const width = el.clientWidth
-      if (width <= 0) return
-      setMeasuredCols(Math.max(minColumns, Math.floor(width / minCardWidth)))
-    }
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    update()
-    return () => ro.disconnect()
-  }, [cardColumns, containerRef, enableVirtualization, minCardWidth, minColumns])
+  const { bounded, initialHeight } = virtualViewport(containerHeight ?? tableHeight, maxTableHeight, fillContainer || fillParent)
+  const virtualEnabled = enableVirtualization && bounded && !error && !isLoading
 
-  const effectiveCols = Math.max(1, cardColumns ?? measuredCols)
-  const rowGroupCount = Math.ceil(rows.length / effectiveCols)
-
-  const effectiveContainerHeight = containerHeight ?? tableHeight
-  const hasCardViewportBoundary =
-    Boolean(fillContainer) ||
-    Boolean(fillParent) ||
-    (effectiveContainerHeight != null && effectiveContainerHeight !== 'auto') ||
-    maxTableHeight != null
-
-  const visualOverflow = hasCardViewportBoundary ? 'clip' : 'visible'
-  const virtual = enableVirtualization && hasCardViewportBoundary && rows.length > 0
-  const virtualInitialHeight =
-    typeof containerHeight === 'number'
-      ? containerHeight
-      : typeof tableHeight === 'number'
-        ? tableHeight
-        : typeof maxTableHeight === 'number'
-          ? maxTableHeight
-          : containerRef.current?.clientHeight ?? 480
-
-  const virtualizer = useVirtualizer({
-    count: rowGroupCount,
-    getScrollElement: () => containerRef.current,
-    estimateSize: () => estimateCardHeight,
+  const grid = useRef<HTMLDivElement>(null)
+  const [autoCols, setAutoCols] = useState(minColumns)
+  const readTracks = useCallback(() => {
+    if (!grid.current || !grid.current.clientWidth) return
+    const tracks = getComputedStyle(grid.current).gridTemplateColumns
+    if (tracks && tracks !== 'none') setAutoCols(tracks.split(' ').length)
+  }, [])
+  useLayoutEffect(readTracks)
+  const effectiveCols = Math.max(1, cardColumns ?? autoCols)
+  const bands = useMemo(() => virtualEnabled ? cardBands(rows, effectiveCols) : [],
+    [virtualEnabled, rows, effectiveCols])
+  const visualOverflow = bounded ? 'clip' : 'visible'
+  const { virtual, virtualizer } = useRowVirtualizer({
+    rows: bands,
+    onViewportResize: readTracks,
+    containerRef,
+    initialHeight,
+    estimateSize: estimateCardHeight,
     overscan,
-    enabled: virtual,
+    enabled: virtualEnabled,
   })
 
   const renderCards = () => {
@@ -147,7 +138,7 @@ export function DataGridCardView<T extends object>({
     if (isLoading) {
       const skeletonCount = effectiveCols * 2
       return (
-        <div className={cn('gridkit-card-grid', classNames?.loading)} style={{ gridTemplateColumns: resolveGridColumns(cardColumns, minCardWidth, minColumns), ...styles?.loading }}>
+        <div ref={cardColumns == null ? grid : undefined} className={cn('gridkit-card-grid', classNames?.loading)} style={{ gridTemplateColumns: resolveGridColumns(cardColumns, minCardWidth, minColumns), ...styles?.loading }}>
           {Array.from({ length: skeletonCount }).map((_, i) => (
             <div key={i} className="gridkit-card">
               <div className="gridkit-loading-pulse" style={{ height: 200 }} />
@@ -166,53 +157,44 @@ export function DataGridCardView<T extends object>({
     }
 
     if (virtual) {
-      const virtualItems = virtualizer.getVirtualItems()
-      const fallbackCount = Math.min(
-        rowGroupCount,
-        Math.ceil(virtualInitialHeight / estimateCardHeight) + overscan,
-      )
-      const itemEntries = virtualItems.length > 0
-        ? virtualItems
-        : Array.from({ length: fallbackCount }, (_, index) => ({
-            index,
-            start: index * estimateCardHeight,
-          }))
-
+      const { entries, style } = virtualWindow(virtualizer)
       return (
         <div
-          className={cn('gridkit-card-virtual-spacer', classNames?.content)}
+          ref={cardColumns == null ? grid : undefined}
+          className={cn('gridkit-card-grid', classNames?.content)}
+          style={{ gridTemplateColumns: resolveGridColumns(cardColumns, minCardWidth, minColumns), flexShrink: 0, ...styles?.content }}
           data-virtualized="true"
-          style={{ ...styles?.content, height: virtualizer.getTotalSize() || rowGroupCount * estimateCardHeight }}
         >
-          {itemEntries.map((vRow) => {
-            const startIdx = vRow.index * effectiveCols
-            const rowCards = rows.slice(startIdx, startIdx + effectiveCols)
-            return (
-              <div
-                key={vRow.index}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `translateY(${vRow.start}px)`,
-                  display: 'grid',
-                  gridTemplateColumns: `repeat(${effectiveCols}, 1fr)`,
-                }}
-              >
-                {rowCards.map((row) => (
-                  <div
-                    key={row.id}
-                    className={cn('gridkit-card', showRowCursor(onRowClick, rowCursor) && 'gridkit-card--clickable', classNames?.card)}
-                    style={styles?.card}
-                    onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                  >
-                    {renderCard(row)}
-                  </div>
-                ))}
-              </div>
-            )
-          })}
+          <div className="gridkit-card-virtual-spacer" style={{ ...style, ...BAND_TRACKS, alignContent: 'start' }}>
+            {entries.map((vRow) => {
+              const rowCards = bands[vRow.index]!.cards
+              return (
+                <div
+                  key={vRow.key}
+                  data-index={vRow.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    // Include spacing in the measured border box, even when the
+                    // next band is outside the mounted window.
+                    paddingBottom: vRow.index + 1 < bands.length ? 'var(--gridkit-card-gap, 16px)' : 0,
+                    ...BAND_TRACKS,
+                    alignItems: 'start',
+                  }}
+                >
+                  {rowCards.map((row) => (
+                    <div
+                      key={row.id}
+                      className={cn('gridkit-card', showRowCursor(onRowClick, rowCursor) && 'gridkit-card--clickable', classNames?.card)}
+                      style={styles?.card}
+                      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                    >
+                      {renderCard(row)}
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
         </div>
       )
     }

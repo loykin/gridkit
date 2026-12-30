@@ -1,3 +1,4 @@
+import { virtualWindow } from '@/core/hooks/useRowVirtualizer'
 import React, { useContext } from 'react'
 import type { Row, Table } from '@/core/engine/tanstack/gridKitTable'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -77,17 +78,14 @@ export function DataGridBody<T extends object>({
             <RowSegments
               layout={layout}
               showSpacer={showSpacer}
-              renderCell={(col, { isLast, isFillCell }) => (
+              renderCell={(col, { isLast, width }) => (
                 <div
                   role="gridcell"
                   key={col.id}
                   data-col-id={col.id}
                   data-last-col={isLast ? 'true' : undefined}
                   className={cn('gridkit-loading-cell', bordered && 'gridkit-loading-cell--bordered')}
-                  style={{
-                    ...colStyle(col),
-                    ...(isFillCell && { flex: 1, width: 'auto' }),
-                  }}
+                  style={colStyle(width)}
                 >
                   <div className="gridkit-loading-pulse" />
                 </div>
@@ -111,29 +109,21 @@ export function DataGridBody<T extends object>({
     )
   }
 
-  const virtualItems = rowVirtualizer?.getVirtualItems() ?? []
-  const totalSize = rowVirtualizer?.getTotalSize() ?? 0
-
-  const rowgroupStyle: React.CSSProperties = virtual
-    ? { display: 'block', height: totalSize, position: 'relative' }
+  const rowWindow = rowVirtualizer && virtualWindow(rowVirtualizer)
+  const rowgroupStyle: React.CSSProperties = rowWindow
+    ? { display: 'block', position: 'relative', ...rowWindow.style }
     : { display: 'block' }
 
-  const rowEntries = virtual
-    ? virtualItems.map((vRow) => ({
+  const rowEntries = rowWindow
+    ? rowWindow.entries.map((vRow) => ({
         row: rows[vRow.index]!,
         index: vRow.index,
-        rowStyle: {
-          position: 'absolute' as const,
-          width: '100%',
-          transform: `translateY(${vRow.start}px)`,
-        },
         dataIndex: vRow.index,
         measureRef: rowVirtualizer!.measureElement,
       }))
     : rows.map((row, index) => ({
         row,
         index,
-        rowStyle: undefined as React.CSSProperties | undefined,
         dataIndex: undefined as number | undefined,
         measureRef: undefined as ((node: Element | null) => void) | undefined,
       }))
@@ -149,7 +139,7 @@ export function DataGridBody<T extends object>({
   return (
     <>
       <div role="rowgroup" style={rowgroupStyle}>
-        {rowEntries.map(({ row, index, rowStyle, dataIndex, measureRef }) => {
+        {rowEntries.map(({ row, index, dataIndex, measureRef }) => {
           if (row.getIsGrouped()) {
             return (
               <div
@@ -157,8 +147,7 @@ export function DataGridBody<T extends object>({
                 role="row"
                 className="gridkit-group-row"
                 data-depth={row.depth}
-                style={rowStyle}
-                ref={measureRef ? (el) => measureRef(el) : undefined}
+                ref={measureRef}
                 data-index={dataIndex}
               >
                 <div role="gridcell" className="gridkit-group-cell" style={fullWidthCellStyle(layout.viewportWidth)}>
@@ -192,7 +181,6 @@ export function DataGridBody<T extends object>({
                 key={row.id}
                 ref={measureRef}
                 data-index={dataIndex}
-                style={rowStyle}
               >
                 <DataGridBodyRow
                   row={row}
@@ -265,15 +253,12 @@ export function DataGridBody<T extends object>({
         <RowSegments
           layout={layout}
           showSpacer={showSpacer}
-          renderCell={(col, { isLast, isFillCell }) => (
+          renderCell={(col, { isLast, width }) => (
             <div
               key={col.id}
               data-last-col={isLast ? 'true' : undefined}
               className={cn(bordered && 'gridkit-fill-cell--bordered')}
-              style={{
-                ...colStyle(col),
-                ...(isFillCell && { flex: 1, width: 'auto' }),
-              }}
+              style={colStyle(width)}
             />
           )}
         />

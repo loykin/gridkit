@@ -370,6 +370,9 @@ test('fillContainer preserves natural height until body overflow', async () => {
       tableWrapper: rect(tableWrapper),
       body: { clientHeight: body.clientHeight, scrollHeight: body.scrollHeight },
       footer: footer ? rect(footer) : null,
+      // One owner of the height: the grid must end inside the frame's border, not under it.
+      cut: root.querySelector('.gridkit-container').getBoundingClientRect().bottom -
+        root.querySelector('.gridkit-frame-inner').getBoundingClientRect().bottom,
     }
   })
 
@@ -382,6 +385,7 @@ test('fillContainer preserves natural height until body overflow', async () => {
     `short data should not scroll: ${shortCase.body.scrollHeight} > ${shortCase.body.clientHeight}`,
   )
   assert.ok(shortCase.footer.top - shortCase.tableWrapper.bottom < 20)
+  assert.ok(Math.abs(shortCase.cut) < 0.5 && Math.abs(longCase.cut) < 0.5, `grid bottom is cut: ${shortCase.cut}, ${longCase.cut}`)
 
   assert.ok(
     longCase.body.scrollHeight > longCase.body.clientHeight + 100,
@@ -962,4 +966,109 @@ test('touch resizes a column toward the drag, for end-pinned columns too', async
     const { before, after } = await dragHarnessColumn(`sizing=fixed${query}`, colId, dx, { touch: true })
     assert.equal(after.widths[colId], before.widths[colId] + 60)
   }
+})
+
+test('fill-last keeps header, filters, body and fill row aligned as the viewport shrinks and grows', async () => {
+  const page = await newPage()
+  await page.goto(`${BASE_URL}/__pin-matrix?narrow=1&rows=3&feature=filters&width=fill-last&pin=r1`)
+  await page.locator('.gridkit-filter-cell').first().waitFor()
+  for (const width of [800, 400, 900]) {
+    await page.getByTestId('pin-matrix').evaluate((root, w) => { root.style.width = w + 'px' }, width)
+    await page.waitForFunction(() => {
+      const scroller = globalThis.document.querySelector('.gridkit-body-scroll')
+      const expected = Math.max(440, scroller.clientWidth)
+      // id (70), name (160), status (110 + spare space), pinned reset (100).
+      const widths = [70, 160, expected - 330, 100]
+      return scroller.scrollWidth === expected && [
+        '.gridkit-header-cell[data-col-id]',
+        '.gridkit-filter-cell',
+        '.gridkit-row .gridkit-cell',
+        '.gridkit-fill-row [data-segment] > div',
+      ].every(selector => {
+        const cells = [...globalThis.document.querySelectorAll(selector)]
+        return cells.length > 0 && cells.length % widths.length === 0 &&
+          cells.every((cell, i) => cell.offsetWidth === widths[i % widths.length])
+      })
+    }, undefined, { timeout: 3000 })
+  }
+  await closePage(page)
+})
+
+test('fill-last gives up spare space during a resize of a preceding column', async () => {
+  const { before, during, after } = await dragHarnessColumn('width=fill-last', 'id', 60)
+  assert.equal(during.widths.id, before.widths.id + 60)
+  assert.equal(during.widths.reset, before.widths.reset - 60)
+  assert.deepEqual(after.widths, during.widths)
+})
+
+test('visible content growing across columns and rows preserves the original scroll limit', async () => {
+  const page = await newPage()
+  await page.goto(`${BASE_URL}/__pin-matrix?feature=overflow&width=fill-last&rows=5`)
+  const cell = page.locator('.gridkit-cell[data-col-id="role"]').first()
+  await cell.waitFor()
+  const result = await cell.evaluate((el) => {
+    const body = el.closest('.gridkit-body-scroll')
+    const content = el.firstElementChild
+    const before = body.scrollWidth
+    // Simulate a custom renderer updating after the first layout.
+    content.style.minWidth = body.scrollWidth * 2 + 'px'
+    const rect = el.getBoundingClientRect()
+    const next = body.querySelectorAll('.gridkit-row')[1].getBoundingClientRect()
+    const dy = next.top - content.getBoundingClientRect().top
+    content.style.transform = `translateY(${dy}px)`
+    const across = el.ownerDocument.elementsFromPoint(rect.right + 4, next.top + 2).includes(content)
+    body.scrollLeft = body.scrollWidth
+    return { before, after: body.scrollWidth, across, max: before - body.clientWidth }
+  })
+  assert.ok(result.across, 'The visible renderer should still reach the next row and column')
+  assert.equal(result.after, result.before)
+  assert.ok(result.max > 0)
+  await page.waitForFunction(max => ['.gridkit-header-scroll', '.gridkit-body-scroll'].every(
+    selector => globalThis.document.querySelector(selector).scrollLeft === max,
+  ), result.max, { timeout: 3000 })
+  await closePage(page)
+})
+
+test('virtual cards use the same tracks as plain cards, and loading fills two rows', async () => {
+  const page = await newPage()
+  await page.goto(`${BASE_URL}/__virtual-scroll?tracks=1`)
+  await page.getByTestId('loading').locator('.gridkit-card').first().waitFor()
+  const boxes = (name) => page.getByTestId(name).evaluate(root => [...root.querySelectorAll('.gridkit-card')].slice(0, 6)
+    .map(card => { const r = card.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.width)] }))
+  assert.deepEqual(await boxes('auto-virtual'), await boxes('auto'))
+  assert.deepEqual(await boxes('custom-virtual'), await boxes('custom'))
+  const columns = new Set((await boxes('auto')).map(([x]) => x)).size
+  assert.ok(columns > 1)
+  assert.equal(await page.getByTestId('loading').locator('.gridkit-card').count(), columns * 2)
+  await closePage(page)
+})
+
+test('the frame border keeps its weight around rounded corners', async () => {
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 }, deviceScaleFactor: 2 })
+  await page.goto(`${BASE_URL}/__pin-matrix?rows=3`)
+  await page.locator('.gridkit-frame').waitFor()
+  await page.addStyleTag({ content: `body { background: #fff !important }
+    .gridkit-shell { --gridkit-radius: 10px; --gridkit-border: #000; --gridkit-container-border: #000; --gridkit-background: #fff; --gridkit-header-background: #fff }
+    .gridkit-frame { position: fixed !important; left: 20px; top: 20px; width: 700px; background: #fff }
+    .gridkit-header * { color: transparent !important; border-color: transparent !important }` })
+  const png = (await page.screenshot({ clip: { x: 18, y: 18, width: 30, height: 30 } })).toString('base64')
+  const ratio = await page.evaluate(async (src) => {
+    const { document, Image } = globalThis
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + src
+    await image.decode()
+    const canvas = Object.assign(document.createElement('canvas'), { width: 60, height: 60 })
+    const context = canvas.getContext('2d')
+    context.drawImage(image, 0, 0)
+    const ink = (x, y, w, h) => {
+      const { data } = context.getImageData(x, y, w, h)
+      let sum = 0
+      for (let i = 0; i < data.length; i += 4) sum += 255 - data[i]
+      return sum
+    }
+    const side = ink(0, 40, 12, 10) / 10
+    return ink(0, 0, 24, 24) / (Math.PI / 2 * 19) / side
+  }, png)
+  assert.ok(ratio > 0.95, `corner weight is ${ratio.toFixed(2)} of the sides`)
+  await page.close()
 })

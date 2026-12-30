@@ -1,7 +1,6 @@
 import type { DataGridListProps } from '@/types'
 import { useDataGridBase } from '@/core/hooks/useDataGridBase'
 import { useInfiniteScroll } from '@/core/hooks/useInfiniteScroll'
-import { useRowVirtualizer } from '@/core/hooks/useRowVirtualizer'
 import { DataGridListView } from '@/core/views/DataGridListView'
 import { IconsProvider } from '@/core/IconsContext'
 import { LabelsProvider } from '@/core/LabelsContext'
@@ -50,21 +49,8 @@ export function DataGridList<T extends object>(props: DataGridListProps<T>) {
     isFetchingNextPage,
     fetchNextPage,
     rootMargin,
-    enabled: !effectiveIsLoading,
+    enabled: !effectiveIsLoading && !effectiveError,
   })
-
-  const { virtual, virtualizer } = useRowVirtualizer({
-    count: rows.length,
-    containerRef,
-    containerHeight: containerHeight ?? tableHeight,
-    estimateSize: estimateRowHeight,
-    overscan,
-    enabled: enableVirtualization,
-    fillMode: fillContainer || fillParent,
-  })
-  const effectiveContainerHeight = containerHeight ?? tableHeight
-  const virtualInitialHeight =
-    typeof effectiveContainerHeight === 'number' ? effectiveContainerHeight : undefined
 
   return (
     <GridKitProvider adapter={props.uiAdapter}>
@@ -92,11 +78,9 @@ export function DataGridList<T extends object>(props: DataGridListProps<T>) {
           minTableHeight={minTableHeight}
           fillContainer={fillContainer}
           fillParent={fillParent}
-          virtual={virtual}
-          rowVirtualizer={virtual ? virtualizer : undefined}
-          virtualEstimateSize={estimateRowHeight}
-          virtualInitialHeight={virtualInitialHeight}
-          virtualOverscan={overscan}
+          enableVirtualization={enableVirtualization}
+          estimateRowHeight={estimateRowHeight}
+          overscan={overscan}
           scrollbar={scrollbar}
           onRowClick={props.onRowClick}
           rowCursor={props.rowCursor}

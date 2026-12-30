@@ -63,7 +63,7 @@ export function TableHeader<T extends object>({
   const showFilterRow = enableColumnFilters && filterDisplay !== 'icon' && !enableColumnMenu
 
   return (
-    <div className={cn('gridkit-header', classNames?.header)} style={styles?.header}>
+    <div className={cn('gridkit-header', classNames?.header)} style={{ flexShrink: 0, ...styles?.header }}>
       <div
         ref={headerScrollRef}
         className="gridkit-header-scroll"
@@ -74,30 +74,27 @@ export function TableHeader<T extends object>({
           <DataGridHeaderLayout
             headerGroups={headerGroups}
             table={table}
-            visibleLeafColumns={layout.columns}
+            layout={layout}
             enableColumnResizing={enableColumnResizing}
             enableColumnFilters={enableColumnFilters}
             customFilterComponents={customFilterComponents}
             filterDisplay={filterDisplay}
             bordered={bordered}
-            tableWidthMode={layout.tableWidthMode}
-            stickySegments={layout.pinnedSticky}
             headerGroupLayout={headerGroupLayout}
             headerHeight={headerHeight}
             enableColumnReordering={layout.reorderEnabled}
             enableColumnPinning={enableColumnPinning}
             enableColumnMenu={enableColumnMenu}
             renderColumnMenu={renderColumnMenu}
+            styles={styles}
             classNames={classNames}
           />
           {showFilterRow && (
             <DataGridFilterRow
-              visibleLeafColumns={layout.columns}
+              layout={layout}
               table={table}
               virtual={virtual}
               bordered={bordered}
-              tableWidthMode={layout.tableWidthMode}
-              stickySegments={layout.pinnedSticky}
               customFilterComponents={customFilterComponents}
             />
           )}

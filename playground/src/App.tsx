@@ -47,6 +47,7 @@ import { GroupingTab } from './tabs/GroupingTab'
 import { StatePersistenceTab } from './tabs/StatePersistenceTab'
 import { UIAdaptersTab } from './tabs/UIAdaptersTab'
 import { THEMES, type Theme } from './themes'
+import { VirtualScrollHarness } from './harness/VirtualScrollHarness'
 import { PinMatrixHarness } from './harness/PinMatrixHarness'
 import { PlaygroundContext } from './PlaygroundContext'
 
@@ -355,6 +356,7 @@ function PlaygroundApp() {
 export default function App() {
   return (
     <Routes>
+      <Route path="/__virtual-scroll" element={<VirtualScrollHarness />} />
       <Route path="/__pin-matrix" element={<PinMatrixHarness />} />
       <Route path="/:tabId" element={<PlaygroundApp />} />
       <Route path="/" element={<Navigate to="/showcase" replace />} />

@@ -27,10 +27,6 @@ export function splitColumnSegments<T extends object>(columns: Column<T>[]): Col
   return segments
 }
 
-export function segmentWidth<T extends object>(columns: Column<T>[]) {
-  return columns.reduce((sum, column) => sum + column.getSize(), 0)
-}
-
 /**
  * Geometry of one segment wrapper. Paint (background, edge shadow) belongs to CSS via
  * [data-segment] / [data-sticky]. When `sticky` is false the pinned segments scroll with the row.
