@@ -71,12 +71,12 @@ describe('virtual scroll measurement', () => {
     const cell = vi.fn(() => 'cell')
     try {
       const { container } = render(<DataGrid {...props} columns={[{ accessorKey: 'id', cell }]} />)
-      const thumb = () => [...container.querySelectorAll<HTMLElement>('.gridkit-scrollbar-thumb')].pop()!.style.bottom
-      expect(thumb()).toBe('80%')
+      const thumb = () => [...container.querySelectorAll<HTMLElement>('.gridkit-scrollbar-thumb')].pop()!.style.height
+      expect(thumb()).toContain('20%')
       cell.mockClear()
       extent = 2000
       act(() => observers.get(container.querySelector('.gridkit-body-scroll')!)!())
-      expect(thumb()).toBe('90%')
+      expect(thumb()).toContain('10%')
       expect(cell).not.toHaveBeenCalled()
     } finally {
       size.mockRestore()

@@ -14,6 +14,9 @@ The table body owns its horizontal and vertical tracks. Target the tracks inside
 `.gridkit-scroll-frame`. In `fillContainer` mode only the frame carries the height cap; the
 `--gridkit-fill-table-max-height` variable and `.gridkit-container--fill` class are gone. List, card and chat views still use the shell scrollbar.
 
+The scrollbar thumb is at least 18px long. It is placed with `top` and `height` (`left` and `width`
+when horizontal) instead of two insets, so check any `scrollbar.thumbStyle` that sets these.
+
 A view at its end stays there while its rows are measured. Set the height estimates close to the
 real heights: with low estimates one fast jump can still stop short of the end. Appending a page still leaves the new content below.
 The load-more element is absent when there is no next page or pending fetch.

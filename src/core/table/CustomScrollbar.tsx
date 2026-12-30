@@ -3,6 +3,9 @@ import { hasOverflow, useScrollMetric, type ScrollDimensions, type ScrollMetrics
 import { cn } from '@/lib/utils'
 import { GRID_Z } from '@/core/stacking'
 
+// Long content would shrink the thumb to a few pixels. 18px is the macOS minimum.
+const MIN_THUMB_PX = 18
+
 const EXTENTS = {
   vertical: {
     scroll: (d?: ScrollDimensions) => d?.scrollHeight ?? 0,
@@ -55,15 +58,18 @@ export function CustomScrollbar({
   const clientSize = useScrollMetric(metrics, EXTENTS[direction].client)
   // Ignore rounding at the fill boundary.
   const visible = hasOverflow(scrollSize, clientSize)
-  const thumbFrac = visible ? clientSize / scrollSize : 1
-  const thumbStart = visible ? Math.min(Math.max(0, offset / scrollSize), 1 - thumbFrac) : 0
-  const thumbEnd = thumbStart + thumbFrac
+  // The one place that sizes the thumb. CSS resolves it against the track, so the position below and
+  // the drag and click handlers all use the rendered size.
+  const thumbSize = `min(100%, max(${MIN_THUMB_PX}px, ${visible ? (clientSize / scrollSize) * 100 : 100}%))`
+  const progress = visible ? Math.min(Math.max(0, offset / (scrollSize - clientSize)), 1) : 0
+  const thumbStart = `calc((100% - ${thumbSize}) * ${progress})`
 
   const handleThumbMouseDown = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
 
     const el = scrollRef.current
+    const thumb = e.currentTarget as HTMLElement
     if (!el) return
 
     const startMouse = isV ? e.clientY : e.clientX
@@ -74,11 +80,11 @@ export function CustomScrollbar({
       const track = trackRef.current
       if (!el || !track) return
 
-      const trackPx = isV ? track.clientHeight : track.clientWidth
-      const thumbPx = trackPx * thumbFrac
+      const travel = isV ? track.clientHeight - thumb.offsetHeight : track.clientWidth - thumb.offsetWidth
+      if (travel <= 0) return
       const delta = (isV ? e.clientY : e.clientX) - startMouse
       const maxScroll = isV ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
-      const scrollDelta = (delta / (trackPx - thumbPx)) * maxScroll
+      const scrollDelta = (delta / travel) * maxScroll
 
       if (isV) el.scrollTop = startScroll + scrollDelta
       else el.scrollLeft = startScroll + scrollDelta
@@ -98,12 +104,14 @@ export function CustomScrollbar({
     const el = scrollRef.current
     if (!track || !el) return
 
+    // Centre the thumb on the click.
     const rect = track.getBoundingClientRect()
-    const clickFrac = isV
-      ? (e.clientY - rect.top) / rect.height
-      : (e.clientX - rect.left) / rect.width
-
-    const targetFrac = Math.max(0, Math.min(1, (clickFrac - thumbFrac / 2) / (1 - thumbFrac)))
+    const thumb = (track.firstElementChild as HTMLElement).getBoundingClientRect()
+    const [click, size, length] = isV
+      ? [e.clientY - rect.top, thumb.height, rect.height]
+      : [e.clientX - rect.left, thumb.width, rect.width]
+    if (length <= size) return
+    const targetFrac = Math.max(0, Math.min(1, (click - size / 2) / (length - size)))
     const maxScroll = isV ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
 
     if (isV) el.scrollTop = targetFrac * maxScroll
@@ -125,8 +133,8 @@ export function CustomScrollbar({
         onClick={(e) => e.stopPropagation()}
         style={
           isV
-            ? { top: `${thumbStart * 100}%`, bottom: `${(1 - thumbEnd) * 100}%`, left: 2, right: 2, ...thumbStyle }
-            : { left: `${thumbStart * 100}%`, right: `${(1 - thumbEnd) * 100}%`, top: 2, bottom: 2, ...thumbStyle }
+            ? { top: thumbStart, height: thumbSize, left: 2, right: 2, ...thumbStyle }
+            : { left: thumbStart, width: thumbSize, top: 2, bottom: 2, ...thumbStyle }
         }
       />
     </div>

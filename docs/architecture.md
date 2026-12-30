@@ -98,6 +98,8 @@ The browser lays out mounted siblings in sequence.
 resize into one snapshot per viewport. `useScrollMetric` subscribes to a single value of it, and only
 a change of that value renders the subscriber. The table layout reads the content width and whether
 the body scrolls; only the tracks read the scroll height, which changes on almost every scroll step.
+`CustomScrollbar` sizes its thumb in one expression with an 18px minimum. Its position, dragging and
+track clicks use the rendered size.
 Changing scrollbar mode keeps the viewport, sentinel and mounted rows in place.
 CSS Grid resolves responsive tracks once, on the outer grid; virtual bands inherit them with
 `subgrid`. The card view reads the resolved

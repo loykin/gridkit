@@ -536,7 +536,7 @@ async function runInteraction(page, c) {
     await settle(page)
     await viewport.hover()
     let wheel = await sample()
-    for (let i = 0; i < 40 && wheel.remaining > 1; i++) {
+    for (let i = 0; i < 200 && wheel.remaining > 1; i++) {
       await page.mouse.wheel(0, 4000)
       wheel = await sample()
     }
@@ -548,7 +548,9 @@ async function runInteraction(page, c) {
     await move(0)
     const track = page.locator(c.kind === 'end-table' ? '.gridkit-body-wrapper' : '.gridkit-scroll-frame')
     const boxes = await track.evaluate(el => [...el.querySelectorAll('.gridkit-scrollbar-thumb')]
-      .map(t => t.getBoundingClientRect()).filter(r => r.height > r.width).map(r => [r.x + r.width / 2, r.y + r.height / 2]))
+      // By its own inset, not its shape: with many rows the vertical thumb is shorter than it is wide.
+      .filter(t => t.style.right === '2px').map(t => t.getBoundingClientRect())
+      .filter(r => r.height > 0).map(r => [r.x + r.width / 2, r.y + r.height / 2]))
     const frame = await viewport.boundingBox()
     await page.mouse.move(...boxes[0])
     await page.mouse.down()
@@ -556,7 +558,25 @@ async function runInteraction(page, c) {
     await page.mouse.move(boxes[0][0], frame.y + frame.height + 40, { steps: 8 })
     await page.mouse.up()
     const dragged = await sample()
-    const input = { wheel, wheelGrown, wheelUp, wheelAway, dragged }
+    // The thumb stays large enough to grab, ends flush with the track and follows a track click.
+    const readThumb = () => track.evaluate(el => {
+      const t = [...el.querySelectorAll('.gridkit-scrollbar-thumb')].find(t => t.style.right === '2px')
+      const thumb = t.getBoundingClientRect(), rail = t.parentElement.getBoundingClientRect()
+      return { size: thumb.height, above: thumb.top - rail.top, below: rail.bottom - thumb.bottom, x: thumb.x + thumb.width / 2, middle: rail.top + rail.height / 2 }
+    })
+    const thumbEnd = await readThumb()
+    // Read the target in the click itself: rows measured there change the extent right after.
+    await viewport.evaluate(el => globalThis.addEventListener('click', () => {
+      globalThis.__clicked = el.scrollTop / (el.scrollHeight - el.clientHeight)
+    }, { once: true }))
+    await page.mouse.click(thumbEnd.x, thumbEnd.middle)
+    await settle(page)
+    const clicked = await page.evaluate(() => globalThis.__clicked)
+    await move(0)
+    const thumbStart = await readThumb()
+    const input = { wheel, wheelGrown, wheelUp, wheelAway, dragged, thumbEnd, clicked, thumbStart }
+    if (thumbEnd.size < 17.9 || Math.abs(thumbEnd.below) > 1 || Math.abs(thumbStart.above) > 1
+      || !(Math.abs(clicked - 0.5) < 0.01)) throw new Error('Thumb ' + JSON.stringify(input))
     if (wheel.remaining > 1 || wheelGrown.remaining > 1 || wheelUp.remaining < 50
       || Math.abs(wheelAway.top - wheelUp.top) > 1 || dragged.remaining > 1) throw new Error('Input ' + JSON.stringify(input))
     if (c.kind !== 'end-table') {
@@ -606,8 +626,9 @@ async function runInteraction(page, c) {
         const band = el.children[0]
         const step = el.children[1].getBoundingClientRect().top - band.getBoundingClientRect().top
         const thumb = viewport.closest('.gridkit-scroll-frame').querySelector('.gridkit-scrollbar-thumb')
-        const fraction = 1 - (parseFloat(thumb.style.top) + parseFloat(thumb.style.bottom)) / 100
-        const thumbError = Math.abs(fraction * viewport.scrollHeight - viewport.clientHeight)
+        const track = thumb.parentElement.clientHeight
+        const thumbError = Math.abs(thumb.getBoundingClientRect().height
+          - Math.max(18, track * viewport.clientHeight / viewport.scrollHeight))
         return { expected: height + gap, step, extent: el.offsetHeight,
           declared: Number.parseFloat(el.style.height), range: viewport.scrollHeight, thumbError }
       }, { height, gap }))
