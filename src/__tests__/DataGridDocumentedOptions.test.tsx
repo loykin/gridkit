@@ -6,15 +6,18 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Table } from '@/core/engine/tanstack/gridKitTable'
 import { DataGrid } from '@/DataGrid'
+import { DataGridDrag } from '@/DataGridDrag'
+import { DragHandleCell } from '@/features/reordering/DragHandleCell'
 import { DataGridInfinity } from '@/DataGridInfinity'
 import { DataGridList } from '@/DataGridList'
 import { DataGridCard } from '@/DataGridCard'
 import { DataGridChat } from '@/DataGridChat'
 import { DataGridAgentChat } from '@/DataGridAgentChat'
 import { GridKitTable } from '@/GridKitTable'
+import { DataGridPaginationBar } from '@/core/controls/DataGridPaginationBar'
 import { DataGridPaginationCompact } from '@/core/controls/DataGridPaginationCompact'
 import { DataGridPaginationPages } from '@/core/controls/DataGridPaginationPages'
-import type { CustomFilterProps, DataGridColumnDef } from '@/types'
+import type { CustomFilterProps, DataGridColumnDef, DataGridProps } from '@/types'
 
 interface Person {
   id: string
@@ -296,6 +299,97 @@ describe('DataGrid column, row and state options', () => {
     expect(screen.getAllByText(/^group /).map((node) => node.textContent)).toEqual(['group x', 'group y'])
     act(() => table!.setGrouping([]))
     expect(onGroupingChange).toHaveBeenLastCalledWith([])
+  })
+
+  it.each([
+    ['natural height', {}],
+    ['maxTableHeight', { maxTableHeight: 200 }],
+    ['tableHeight', { tableHeight: 200 }],
+    ['fillContainer', { fillContainer: true }],
+    ['fillParent', { fillParent: true }],
+  ])('makes every row of DataGridDrag draggable with %s', (_, height) => {
+    // jsdom has no layout: give the virtualizer a viewport, or it renders no rows.
+    const viewport = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    render(
+      <DataGridDrag
+        data={people}
+        columns={[{ id: 'drag', cell: () => <DragHandleCell /> }, ...columns]}
+        getRowId={(person) => person.id}
+        onRowReorder={() => {}}
+        estimateRowHeight={20}
+        {...height}
+      />,
+    )
+    const handles = screen.getAllByRole('button', { name: 'Drag row' })
+    expect(handles).toHaveLength(people.length)
+    for (const handle of handles) expect(handle).toHaveAttribute('aria-roledescription', 'sortable')
+    viewport.mockRestore()
+  })
+
+  it('sizes data and group rows by one rule: rowHeight, unless their styles slot overrides it', () => {
+    const view = (props: Partial<DataGridProps<Person>>) => (
+      <DataGrid
+        data={people}
+        columns={columns}
+        enableGrouping
+        grouping={['team']}
+        onTableReady={(table) => table.toggleAllRowsExpanded(true)}
+        {...props}
+      />
+    )
+    const heights = () => ['.gridkit-row', '.gridkit-group-row']
+      .map((selector) => document.querySelector<HTMLElement>(selector)!.style.minHeight)
+
+    const { rerender } = render(view({}))
+    expect(heights()).toEqual(['', '34px'])
+    for (const rowHeight of [26, 44]) {
+      rerender(view({ rowHeight }))
+      expect(heights()).toEqual([`${rowHeight}px`, `${rowHeight}px`])
+    }
+    rerender(view({ uiAdapter: { appearance: { metrics: { rowHeight: 48 } } } }))
+    expect(heights()).toEqual(['48px', '48px'])
+    rerender(view({ rowHeight: 44, styles: { row: { minHeight: 50 }, groupRow: { minHeight: 30 } } }))
+    expect(heights()).toEqual(['50px', '30px'])
+  })
+
+  it('applies classNames.groupRow to group rows only and classNames.row to data rows only', () => {
+    render(
+      <DataGrid
+        data={people}
+        columns={columns}
+        enableGrouping
+        grouping={['team']}
+        onTableReady={(table) => table.toggleAllRowsExpanded(true)}
+        classNames={{ row: 'my-row', groupRow: 'my-group' }}
+      />,
+    )
+    const all = (selector: string) => [...document.querySelectorAll(selector)]
+    expect(all('.my-group')).toEqual(all('.gridkit-group-row'))
+    expect(all('.my-row')).toEqual(all('.gridkit-row'))
+    expect(all('.my-group')).toHaveLength(2)
+    expect(all('.my-row')).toHaveLength(3)
+  })
+
+  it.each([
+    // pageIndex, pageSize, totalCount, text
+    [0, 20, 0, '0 of 0'],
+    [3, 20, 0, '0 of 0'],
+    [0, 20, 1, '1-1 of 1'],
+    [0, 20, 20, '1-20 of 20'],
+    [1, 20, 20, '0 of 20'],
+    [1, 20, 35, '21-35 of 35'],
+    [3, 20, 10, '0 of 10'],
+    [0, 20, undefined, 'Page 1 of 1'],
+  ])('labels page %i of size %i with total %s as "%s"', (pageIndex, pageSize, totalCount, text) => {
+    render(
+      <DataGrid
+        data={[]}
+        columns={columns}
+        pagination={{ pageIndex, pageSize, pageCount: Math.ceil((totalCount ?? 0) / pageSize) }}
+        footer={(table) => <DataGridPaginationBar table={table} totalCount={totalCount} />}
+      />,
+    )
+    expect(screen.getByText(text)).toBeInTheDocument()
   })
 
   it('reports onColumnPinningChange and onColumnOrderChange', () => {

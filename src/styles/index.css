@@ -1130,7 +1130,6 @@
   align-items: center;
   gap: 6px;
   padding: 0 8px;
-  min-height: 33px;
 }
 .gridkit-group-toggle {
   display: inline-flex;

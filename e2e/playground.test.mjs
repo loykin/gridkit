@@ -1260,3 +1260,151 @@ test('CSV export writes every page in the order on screen', async () => {
   assert.deepEqual(lines.slice(0, shown.length).map((line) => line.split(',')[1]), shown)
   await page.close()
 })
+
+test('switching the view of one dataset keeps its search, filter and sort', async () => {
+  const page = await newPage()
+  const count = page.getByTestId('dataset-count')
+  const demo = page.locator('section').filter({ has: count })
+  const people = demo.getByText(/^Employee \d+$/)
+  const show = (name) => demo.getByRole('button', { name, exact: true }).click()
+
+  await demo.getByLabel('Sort').selectOption('salary:desc')
+  await demo.getByPlaceholder('Search people...').fill('Engineer')
+  await count.filter({ hasNotText: '120 of 120' }).waitFor()
+  const expectedCount = await count.textContent()
+  const expectedFirst = await people.first().textContent()
+
+  for (const view of ['Detail rows', 'Cards', 'List', 'Infinite scroll', 'Tree', 'Grouped table', 'Table']) {
+    await show(view)
+    // The tree also keeps the managers of a match, and infinite scroll starts with one page.
+    if (view !== 'Tree' && view !== 'Infinite scroll') {
+      assert.equal(await count.textContent(), expectedCount, `${view}: row count`)
+    }
+    assert.equal(await demo.getByLabel('Sort').inputValue(), 'salary:desc', `${view}: sort`)
+    assert.equal(await demo.getByPlaceholder('Search people...').inputValue(), 'Engineer', `${view}: search`)
+    await people.first().waitFor()
+    // Grouped and tree rows are nested, so their first row differs.
+    if (view !== 'Grouped table' && view !== 'Tree') {
+      assert.equal(await people.first().textContent(), expectedFirst, `${view}: first row`)
+    }
+  }
+
+  await show('Grouped table')
+  assert.ok(await demo.locator('.gridkit-group-row').count() > 0)
+  await closePage(page)
+})
+
+test('group rows are as tall as data rows, grow with content and stay put when toggled', async () => {
+  const page = await newPage()
+  await page.goto(`${BASE_URL}/grouping`)
+  const group = page.locator('.gridkit-group-row')
+  const height = (locator) => locator.evaluate((el) => el.getBoundingClientRect().height)
+  const top = (locator) => locator.evaluate((el) => el.getBoundingClientRect().top)
+
+  await group.nth(1).getByRole('button').click()
+  await page.locator('.gridkit-row').first().waitFor()
+  assert.equal(await height(page.locator('.gridkit-row').first()), 36)
+  assert.equal(await height(group.first()), 36)
+
+  // Opening and closing a group moves neither its own row nor the one above it.
+  const before = [await top(group.nth(0)), await top(group.nth(1))]
+  await group.nth(1).getByRole('button').click()
+  await page.locator('.gridkit-row').first().waitFor({ state: 'detached' })
+  assert.deepEqual([await top(group.nth(0)), await top(group.nth(1))], before)
+
+  await page.addStyleTag({ content: '.gridkit-group-cell > div { height: 60px }' })
+  assert.equal(await height(group.first()), 61)
+  await closePage(page)
+})
+
+test('the added views of the dataset demo work, and a dragged order shows in every view', async () => {
+  const page = await newPage()
+  const demo = page.locator('section').filter({ has: page.getByTestId('dataset-count') })
+  const people = demo.getByText(/^Employee \d+$/)
+  const show = (name) => demo.getByRole('button', { name, exact: true }).click()
+
+  await show('Detail rows')
+  await demo.locator('.gridkit-row').first().getByRole('button').click()
+  await demo.getByText('Start date').waitFor()
+
+  await show('Tree')
+  const expanded = await demo.getByRole('button', { name: 'Collapse row' }).count()
+  assert.ok(expanded > 0)
+  await demo.getByRole('button', { name: 'Collapse row' }).first().click()
+  await demo.getByRole('button', { name: 'Expand row' }).first().waitFor()
+
+  await show('Infinite scroll')
+  const count = page.getByTestId('dataset-count')
+  assert.equal(await count.textContent(), '40 of 120')
+  await demo.locator('.gridkit-table-load-more').scrollIntoViewIfNeeded()
+  await count.filter({ hasText: '80 of 120' }).waitFor()
+
+  await show('Drag to reorder')
+  const rows = demo.locator('.gridkit-row')
+  assert.equal(await people.first().textContent(), 'Employee 1')
+  const from = await rows.nth(0).locator('[data-col-id="drag"] > *').boundingBox()
+  const to = await rows.nth(2).boundingBox()
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2 + 4, { steps: 8 })
+  await page.mouse.up()
+  for (const view of ['Drag to reorder', 'Table', 'Cards', 'List']) {
+    await show(view)
+    await people.first().filter({ hasText: /^Employee 2$/ }).waitFor()
+  }
+  await closePage(page)
+})
+
+// Every layout except auto bounds the height, which turns on row virtualization.
+for (const layout of ['auto', 'fixed', 'fill-container', 'fill-parent']) {
+  test(`row drag reorders in the ${layout} layout, also past the rows first on screen`, async () => {
+    const page = await newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(`${BASE_URL}/__pin-matrix?feature=drag&layout=${layout}`)
+    const names = () => page.locator('.gridkit-row [data-col-id="name"]').evaluateAll(
+      (cells) => cells.map((cell) => Number(/Person (\d+)/.exec(cell.textContent)[1])))
+    const firstName = page.locator('.gridkit-row [data-col-id="name"]').first()
+    const grab = async (index) => {
+      const box = await page.getByRole('button', { name: 'Drag row' }).nth(index).boundingBox()
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      await page.mouse.move(at.x, at.y)
+      await page.mouse.down()
+      return at
+    }
+    await page.getByRole('button', { name: 'Drag row' }).first().waitFor()
+    assert.deepEqual((await names()).slice(0, 4), [1, 2, 3, 4])
+
+    const start = await grab(0)
+    const third = await page.locator('.gridkit-row').nth(2).boundingBox()
+    await page.mouse.move(start.x, third.y + third.height / 2 + 4, { steps: 8 })
+    await page.mouse.up()
+    await firstName.filter({ hasText: /^Person 2\b/ }).waitFor()
+    assert.deepEqual((await names()).slice(0, 4), [2, 3, 1, 4])
+
+    // Hold the first row near the bottom edge: the grid scrolls and unmounts the row's original place.
+    if (layout !== 'auto') {
+      const body = page.locator('.gridkit-body-scroll')
+      const box = await body.boundingBox()
+      const { x } = await grab(0)
+      await page.mouse.move(x, box.y + box.height - 12, { steps: 8 })
+      const deadline = Date.now() + 8000
+      while (await body.evaluate((el) => el.scrollTop) < 900) {
+        assert.ok(Date.now() < deadline, 'dragging to the edge scrolls the grid')
+        await page.waitForTimeout(50)
+      }
+      await page.mouse.move(x, box.y + box.height / 2, { steps: 8 })
+      await page.waitForTimeout(300)
+      await page.mouse.up()
+      await page.waitForTimeout(300)
+      const onScreen = await names()
+      const landed = onScreen.indexOf(2)
+      assert.ok(landed > 0, `the dragged row is where it was dropped: ${onScreen}`)
+      const row = await page.locator('.gridkit-row').nth(landed).boundingBox()
+      const middle = box.y + box.height / 2
+      assert.ok(Math.abs(row.y + row.height / 2 - middle) < row.height * 1.5, `dropped at ${middle}, row at ${row.y}`)
+      await body.evaluate((el) => { el.scrollTop = 0 })
+      await firstName.filter({ hasText: /^Person 3\b/ }).waitFor()
+    }
+    await closePage(page)
+  })
+}

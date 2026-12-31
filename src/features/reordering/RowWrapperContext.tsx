@@ -2,9 +2,9 @@ import { createContext, type ComponentType, type ReactNode } from 'react'
 
 /**
  * Allows variants (e.g. DataGridDrag) to inject a per-row wrapper component
- * without threading props through DataGridShell → DataGridTableView → DataGridFlexBody.
+ * without threading props through DataGridShell → DataGridTableView → DataGridBody.
  *
- * DataGridFlexBody reads this context and wraps each row if a wrapper is provided.
+ * DataGridBody reads this context and wraps each data row, virtual or not, if a wrapper is provided.
  *
  * Wrappers only receive the stable row identifier they need for drag behavior.
  */

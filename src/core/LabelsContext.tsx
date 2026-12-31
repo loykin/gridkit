@@ -3,10 +3,13 @@ import type { GridKitLabels } from '@/types'
 
 export const defaultLabels: GridKitLabels = {
   rowsPerPage: 'Rows per page',
-  pageRange: ({ pageIndex, pageSize, pageCount, totalCount }) =>
-    totalCount !== undefined
-      ? `${pageIndex * pageSize + 1}-${Math.min((pageIndex + 1) * pageSize, totalCount)} of ${totalCount}`
-      : `Page ${pageIndex + 1} of ${Math.max(pageCount, 1)}`,
+  pageRange: ({ pageIndex, pageSize, pageCount, totalCount }) => {
+    if (totalCount === undefined) return `Page ${pageIndex + 1} of ${Math.max(pageCount, 1)}`
+    const first = pageIndex * pageSize + 1
+    const last = Math.min((pageIndex + 1) * pageSize, totalCount)
+    // A page past the last row, which includes any page of an empty list, has no range to show.
+    return `${first > last ? 0 : `${first}-${last}`} of ${totalCount}`
+  },
   pageCompact: ({ pageIndex, pageCount }) => `${pageIndex + 1} / ${Math.max(pageCount, 1)}`,
   goToFirstPage: 'Go to first page',
   goToPreviousPage: 'Go to previous page',

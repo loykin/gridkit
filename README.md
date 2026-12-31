@@ -1,13 +1,13 @@
 # @loykin/gridkit
 
-React components that render tables, lists and card grids on top of TanStack Table.
+React data grid and data views built on TanStack Table. Tables, lists, cards, chat timelines and your
+own views share one set of columns, filters and data.
 
 TanStack Table manages sorting, filtering and pagination state but renders no markup. GridKit renders
-the header, filter controls, pagination, virtual scrolling, and loading, empty and error states. Column
-definitions, filters, server queries and selection live in one data layer that every view shares, so a
+the header, filter controls, pagination, virtual scrolling, and loading, empty and error states. A
 screen can switch from a table to cards and keep its columns, filters and data fetching unchanged.
 
-![Views (table, list, card, chat, custom) on GridKitShell and one shared data layer (GridKit core around a TanStack Table instance), fed by a data array, a DataStore or a backend query](https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/architecture.svg)
+![Views (table, list, card, chat, custom) on GridKitShell and one shared data layer (GridKit core around a TanStack Table instance), fed by a data array, a DataStore or a backend query; a custom view can also use the data layer without the shell](https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/architecture.svg)
 
 MIT licensed. React 18 and 19. [npm](https://www.npmjs.com/package/@loykin/gridkit) ·
 [playground](https://loykin.github.io/gridkit/)
@@ -80,11 +80,12 @@ export function UsersCards() {
 
 ## A fuller table
 
-An admin user list: column filters in the header, a search box, checkbox selection and a pagination
-bar. The filter type of each column is set in `meta`. This is the "Admin users" demo in the
+An admin user list with 500 rows: the user column stays pinned while the others scroll and resize, the
+status column has its own renderer, and only the visible rows are in the DOM. Column filters, search,
+checkbox selection and pagination work on the same table. This is the "Admin users" demo in the
 [playground](https://loykin.github.io/gridkit/).
 
-<img src="https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/admin-users.png" alt="Admin users table with header filters, a search box, two selected rows and a pagination bar" width="720">
+<img src="https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/admin-users.png" alt="Admin users table with a pinned user column, header filters, status badges, a search box, two selected rows and a pagination bar" width="720">
 
 ```tsx
 import { useState } from 'react'
@@ -101,15 +102,32 @@ type User = {
   team: string
   role: string
   status: 'Active' | 'On Leave' | 'Terminated'
+  startDate: string
+  salary: number
   score: number
 }
 
 const columns: DataGridColumnDef<User>[] = [
-  { accessorKey: 'name', header: 'User', meta: { flex: 1.5, filterType: 'text' } },
-  { accessorKey: 'team', header: 'Team', meta: { filterType: 'select' } },
-  { accessorKey: 'role', header: 'Role', meta: { filterType: 'select' } },
-  { accessorKey: 'status', header: 'Status', meta: { filterType: 'select' } },
-  { accessorKey: 'score', header: 'Score', meta: { align: 'right', filterType: 'number' } },
+  { accessorKey: 'name', header: 'User', size: 170, meta: { pin: 'start', filterType: 'text' } },
+  { accessorKey: 'team', header: 'Team', size: 150, meta: { filterType: 'select' } },
+  { accessorKey: 'role', header: 'Role', size: 170, meta: { filterType: 'select' } },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    size: 140,
+    meta: { filterType: 'select' },
+    // Any React node; `row.original` is your data object
+    cell: ({ row }) => <span className="badge" data-status={row.original.status}>{row.original.status}</span>,
+  },
+  { accessorKey: 'startDate', header: 'Start date', size: 150, meta: { filterType: 'date' } },
+  {
+    accessorKey: 'salary',
+    header: 'Salary',
+    size: 140,
+    meta: { align: 'right', filterType: 'number' },
+    cell: ({ row }) => `$${row.original.salary.toLocaleString()}`,
+  },
+  { accessorKey: 'score', header: 'Score', size: 120, meta: { align: 'right', filterType: 'number' } },
 ]
 
 export function AdminUsers({ users }: { users: User[] }) {
@@ -131,7 +149,7 @@ export function AdminUsers({ users }: { users: User[] }) {
       columns={columns}
       enableColumnFilters
       filterDisplay="icon"
-      pagination={{ pageSize: 12 }}
+      pagination={{ pageSize: 100 }}
       tableHeight={360}
       checkboxConfig={{
         getRowId: (user) => String(user.id),
@@ -140,7 +158,7 @@ export function AdminUsers({ users }: { users: User[] }) {
         onSelectOne: (id, checked) => setSelected([id], checked),
       }}
       headerRight={(table) => <GlobalSearch table={table} placeholder="Search users..." />}
-      footer={(table) => <DataGridPaginationBar table={table} pageSizes={[12, 24, 48]} />}
+      footer={(table) => <DataGridPaginationBar table={table} pageSizes={[50, 100, 200]} />}
     />
   )
 }
@@ -156,6 +174,29 @@ export function AdminUsers({ users }: { users: User[] }) {
 | `DataGridList` | List with your own item renderer |
 | `DataGridCard` | Responsive card grid |
 | `DataGridChat` | Message timeline that loads older items at the top and stays at the bottom |
+
+The views take the same props for data, columns, search, filters and sorting. Keep that state in your
+component and switching the view keeps it:
+
+```tsx
+const shared = {
+  data: rows,
+  columns,
+  initialSorting: sorting,
+  onSortingChange: setSorting,
+  columnFilters,
+  onColumnFiltersChange: setColumnFilters,
+  globalFilter,
+  onGlobalFilterChange: setGlobalFilter,
+}
+
+return view === 'cards'
+  ? <DataGridCard {...shared} renderCard={(row) => <UserCard user={row.original} />} />
+  : <DataGrid {...shared} />
+```
+
+The first demo in the [playground](https://loykin.github.io/gridkit/) switches one dataset between eight
+views, including grouping, a tree, detail rows, row drag and infinite scroll.
 
 In the list, card and chat views you render each item; the columns still define the fields that
 sorting, filters and search use. For a layout none of these covers, `useGridKitView` and
@@ -346,7 +387,7 @@ Pagination is opt-in. The `pagination` prop activates TanStack Table's paginatio
 
 | Component | Description | Best placement |
 |---|---|---|
-| `DataGridPaginationBar` | Full bar: rows-per-page dropdown + page info + nav buttons | `footer` |
+| `DataGridPaginationBar` | Full bar: rows-per-page dropdown + page info + nav buttons. With `totalCount` the info is `21-40 of 95`, or `0 of 95` on a page with no rows | `footer` |
 | `DataGridPaginationCompact` | Minimal: `< X / Y >` nav only | `headerRight` (toolbar) |
 | `DataGridPaginationPages` | Numbered pages: `<< < 1 2 [3] … 20 > >>` | `footer` |
 
@@ -580,6 +621,20 @@ Use `renderGroupRow` to customize the group header:
 | `grouping` | `GroupingState` | — | Controlled array of column IDs to group by |
 | `onGroupingChange` | `(grouping: GroupingState) => void` | — | Called when grouping changes |
 | `renderGroupRow` | `(row: Row<T>) => ReactNode` | — | Custom group header renderer |
+
+Group rows take their minimum height from `rowHeight`, like data rows, and grow with taller content.
+Use the `groupRow` slot to style them separately:
+
+```tsx
+<DataGrid
+  data={data}
+  columns={columns}
+  enableGrouping
+  grouping={['status']}
+  rowHeight={44}
+  styles={{ groupRow: { minHeight: 32 } }}
+/>
+```
 
 > `GroupingState` is `string[]` from `@tanstack/react-table`.
 
@@ -1119,6 +1174,9 @@ export function MyDraggableTable() {
 
 > Place `DragHandleCell` in the `cell` of whichever column should act as the grab handle.
 
+With a bounded height (`tableHeight`, `fillContainer` or `fillParent`) the rows are virtualized, and
+holding a row near the top or bottom edge scrolls the table.
+
 ### DataGridList (Custom Row/List View)
 
 Renders rows with your own item component instead of table markup. Columns still define the row schema for sorting, filtering, and global search; they do not have to be visible.
@@ -1462,7 +1520,7 @@ GridKit separates the data pipeline from the rendered view. Use the public View 
 Use only these public pieces for custom views:
 
 - `useGridKitView(options)` returns `{ table, rows, wrapperRef, containerRef, queryState }`.
-- `GridKitShell` renders the shared toolbar, frame, scroll container, custom scrollbar, and footer slots.
+- `GridKitShell` renders the shared toolbar, frame, scroll container, custom scrollbar, and footer slots. It is optional: a view can render `rows` in its own markup without it.
 - `useGridKitRovingFocus({ rows })` gives custom Card/List/Chat-like views a small focus-state helper when they need keyboard-aware rendering.
 - `useInfiniteScroll` is intentionally still internal for now. Custom views can use their own intersection observer until the helper contract is finalized.
 
@@ -2088,7 +2146,7 @@ resolved value for grouped-header geometry and also exposes it as
 does not change the layout plan.
 
 `rowHeight` follows the same resolution path: the resolved value drives the row
-DOM geometry, virtualizer estimate, and `--gridkit-row-height`. Use
+DOM geometry (data and group rows), virtualizer estimate, and `--gridkit-row-height`. Use
 `estimateRowHeight` only when variable-height rows need a different initial
 virtualizer estimate.
 
@@ -2185,6 +2243,7 @@ interface GridKitClassNames {
 interface DataGridClassNames extends GridKitClassNames {
   headerCell?: string  // individual header cell (.gridkit-header-cell)
   row?: string         // body row (.gridkit-row)
+  groupRow?: string    // group header row (.gridkit-group-row); `row` does not apply to it
   cell?: string        // body cell (.gridkit-cell)
 }
 ```
@@ -2253,7 +2312,7 @@ Overriding these structural properties breaks layout:
 
 | Slot | Protected properties |
 |---|---|
-| `row` | `transform`, `position`, `height`, `width` |
+| `row`, `groupRow` | `transform`, `position`, `height`, `width` |
 | `cell` | `width`, `position`, `left`, `right` |
 | `frame` | `overflow`, `height`, `maxHeight` |
 | `body` | `overflow`, `height` |
@@ -2296,7 +2355,7 @@ Use CSS variables (`--gridkit-*`) for colors, spacing, and typography. Reserve `
 | `tableHeight` | `string \| number \| 'auto'` | `'auto'` | Fixed height; enables internal scroll and virtualization |
 | `maxTableHeight` | `string \| number` | — | Cap height; grows with content up to this limit, then scrolls |
 | `minTableHeight` | `string \| number` | — | Floor height; content shorter than this keeps minimum space |
-| `rowHeight` | `number` | `33` | Row height in px (also sets virtualizer estimate) |
+| `rowHeight` | `number` | `33` | Minimum height of data and group rows in px (also sets virtualizer estimate) |
 | `estimateRowHeight` | `number` | — | Override virtualizer estimate independently of `rowHeight` |
 | `overscan` | `number` | `10` | Rows to render outside the visible area |
 | `bordered` | `boolean` | `false` | Show vertical dividers between columns |

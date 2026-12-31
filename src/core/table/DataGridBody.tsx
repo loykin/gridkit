@@ -15,6 +15,9 @@ import { RowSegments } from './RowSegments'
 import { fullWidthCellStyle } from './columnSegments'
 import type { TableLayoutModel } from './layout/tableLayoutTypes'
 
+/** Group row height in px, border included, when neither `rowHeight` nor the UI adapter sets one. */
+const DEFAULT_GROUP_ROW_HEIGHT = 34
+
 interface DataGridBodyProps<T extends object>
   extends Pick<
     TableViewConfig<T>,
@@ -145,7 +148,8 @@ export function DataGridBody<T extends object>({
               <div
                 key={row.id}
                 role="row"
-                className="gridkit-group-row"
+                className={cn('gridkit-group-row', classNames?.groupRow)}
+                style={{ minHeight: rowHeight ?? DEFAULT_GROUP_ROW_HEIGHT, ...styles?.groupRow }}
                 data-depth={row.depth}
                 ref={measureRef}
                 data-index={dataIndex}
@@ -174,41 +178,8 @@ export function DataGridBody<T extends object>({
             </div>
           ) : null
 
-          // Virtual mode: wrap row + optional detail panel so measureRef captures combined height
-          if (virtual) {
-            return (
-              <div
-                key={row.id}
-                ref={measureRef}
-                data-index={dataIndex}
-              >
-                <DataGridBodyRow
-                  row={row}
-                  table={table}
-                  layout={layout}
-                  onRowClick={onRowClick}
-                  rowCursor={rowCursor}
-                  bordered={bordered}
-                  rowHeight={rowHeight}
-                  showSpacer={showSpacer}
-                  onActionTrigger={onActionTrigger}
-                  isLastRow={index === rows.length - 1}
-                  classNames={classNames}
-                  styles={styles}
-                  rowIndex={index}
-                  focusedCell={focusedCell}
-                  activeFocusedCell={activeFocusedCell}
-                  columnIndexById={columnIndexById}
-                  onCellKeyDown={onCellKeyDown}
-                  onCellFocus={onCellFocus}
-                />
-                {detailPanel}
-              </div>
-            )
-          }
-
-          const bodyRow = (
-            <React.Fragment key={row.id}>
+          const rowWithDetail = (
+            <>
               <DataGridBodyRow
                 row={row}
                 table={table}
@@ -230,20 +201,16 @@ export function DataGridBody<T extends object>({
                 onCellFocus={onCellFocus}
               />
               {detailPanel}
-            </React.Fragment>
+            </>
           )
+          const content = RowWrapper ? <RowWrapper row={row}>{rowWithDetail}</RowWrapper> : rowWithDetail
 
-          if (RowWrapper) {
-            return (
-              <RowWrapper
-                key={row.id}
-                row={row}
-              >
-                {bodyRow}
-              </RowWrapper>
-            )
-          }
-          return bodyRow
+          // The virtualizer measures the row and its detail panel as one box.
+          return virtual ? (
+            <div key={row.id} ref={measureRef} data-index={dataIndex}>{content}</div>
+          ) : (
+            <React.Fragment key={row.id}>{content}</React.Fragment>
+          )
         })}
       </div>
       {/* Fill row: expands into remaining space when rows don't fill the container.

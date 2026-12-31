@@ -14,6 +14,7 @@ import {
 import type { DataGridColumnDef } from '@loykin/gridkit'
 import { CodeBlock } from '../components/CodeBlock'
 import { ALL_DATA, type Employee } from '../data/employees'
+import { DatasetViewsDemo, StatusBadge } from './DatasetViewsDemo'
 
 type DemoTab = 'preview' | 'code'
 
@@ -99,11 +100,25 @@ const productColumns: DataGridColumnDef<(typeof productRows)[number]>[] = [
 ]
 
 const adminColumns: DataGridColumnDef<Employee>[] = [
-  { accessorKey: 'name', header: 'User', meta: { flex: 1.5, filterType: 'text' } },
-  { accessorKey: 'department', header: 'Team', meta: { filterType: 'select' } },
-  { accessorKey: 'role', header: 'Role', meta: { filterType: 'select' } },
-  { accessorKey: 'status', header: 'Status', meta: { filterType: 'select' } },
-  { accessorKey: 'score', header: 'Score', meta: { align: 'right', filterType: 'number' } },
+  { accessorKey: 'name', header: 'User', size: 170, meta: { pin: 'start', filterType: 'text' } },
+  { accessorKey: 'department', header: 'Team', size: 150, meta: { filterType: 'select' } },
+  { accessorKey: 'role', header: 'Role', size: 170, meta: { filterType: 'select' } },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    size: 140,
+    meta: { filterType: 'select' },
+    cell: ({ row }) => <StatusBadge status={row.original.status} />,
+  },
+  { accessorKey: 'startDate', header: 'Start date', size: 150, meta: { filterType: 'date' } },
+  {
+    accessorKey: 'salary',
+    header: 'Salary',
+    size: 140,
+    meta: { align: 'right', filterType: 'number' },
+    cell: ({ row }) => `$${row.original.salary.toLocaleString()}`,
+  },
+  { accessorKey: 'score', header: 'Score', size: 120, meta: { align: 'right', filterType: 'number' } },
 ]
 
 const agentEvents = [
@@ -154,7 +169,6 @@ function ProductCatalogDemo() {
 }
 
 function AdminUsersDemo() {
-  const rows = ALL_DATA.slice(0, 80)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const toggle = (ids: string[], checked: boolean) => setSelectedIds((prev) => {
     const next = new Set(prev)
@@ -166,11 +180,11 @@ function AdminUsersDemo() {
   })
   return (
     <DataGrid
-      data={rows}
+      data={ALL_DATA}
       columns={adminColumns}
       enableColumnFilters
       filterDisplay="icon"
-      pagination={{ pageSize: 12 }}
+      pagination={{ pageSize: 100 }}
       tableHeight={360}
       checkboxConfig={{
         getRowId: (row) => String(row.id),
@@ -179,7 +193,7 @@ function AdminUsersDemo() {
         onSelectOne: (id, checked) => toggle([id], checked),
       }}
       headerRight={(table) => <GlobalSearch table={table} placeholder="Search users..." />}
-      footer={(table) => <DataGridPaginationBar table={table} pageSizes={[12, 24, 48]} />}
+      footer={(table) => <DataGridPaginationBar table={table} pageSizes={[50, 100, 200]} />}
     />
   )
 }
@@ -313,6 +327,52 @@ function CustomViewDemo() {
 }
 
 const codeSamples = {
+  views: `import { useState } from 'react'
+import {
+  DataGrid,
+  DataGridCard,
+  DataGridDrag,
+  DataGridInfinity,
+  DataGridList,
+} from '@loykin/gridkit'
+
+export function People({ rows, setRows, columns, view, reportsOf, nextPage }) {
+  // Kept outside the views, so switching carries them over
+  const [sorting, setSorting] = useState([])
+  const [columnFilters, setColumnFilters] = useState([])
+  const [globalFilter, setGlobalFilter] = useState('')
+
+  const shared = {
+    data: rows,
+    columns,
+    getRowId: (person) => String(person.id),
+    initialSorting: sorting,
+    onSortingChange: setSorting,
+    columnFilters,
+    onColumnFiltersChange: setColumnFilters,
+    globalFilter,
+    onGlobalFilterChange: setGlobalFilter,
+  }
+
+  switch (view) {
+    case 'table':
+      return <DataGrid key="table" {...shared} />
+    case 'grouped':
+      return <DataGrid key="grouped" {...shared} enableGrouping grouping={['department']} />
+    case 'tree':
+      return <DataGrid key="tree" {...shared} enableExpanding getSubRows={reportsOf} />
+    case 'detail':
+      return <DataGrid key="detail" {...shared} renderDetailRow={(row) => <PersonDetail person={row.original} />} />
+    case 'drag':
+      return <DataGridDrag {...shared} initialSorting={undefined} onRowReorder={setRows} />
+    case 'infinite':
+      return <DataGridInfinity {...shared} {...nextPage} />
+    case 'card':
+      return <DataGridCard {...shared} renderCard={(row) => <PersonCard person={row.original} />} />
+    case 'list':
+      return <DataGridList {...shared} renderItem={(row) => <PersonItem person={row.original} />} />
+  }
+}`,
   product: `import { DataGridCard, GlobalSearch } from '@loykin/gridkit'
 
 export function ProductCatalog({ rows, columns, loadMore }) {
@@ -332,7 +392,20 @@ export function ProductCatalog({ rows, columns, loadMore }) {
 }`,
   admin: `import { DataGrid, DataGridPaginationBar, GlobalSearch } from '@loykin/gridkit'
 
-export function AdminUsers({ users, columns, selection }) {
+const columns = [
+  { accessorKey: 'name', header: 'User', size: 170, meta: { pin: 'start', filterType: 'text' } },
+  { accessorKey: 'department', header: 'Team', size: 150, meta: { filterType: 'select' } },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    size: 140,
+    meta: { filterType: 'select' },
+    cell: ({ row }) => <StatusBadge status={row.original.status} />,
+  },
+  // ...
+]
+
+export function AdminUsers({ users, selection }) {
   return (
     <DataGrid
       data={users}
@@ -340,7 +413,8 @@ export function AdminUsers({ users, columns, selection }) {
       checkboxConfig={selection}
       enableColumnFilters
       filterDisplay="icon"
-      pagination={{ pageSize: 12 }}
+      pagination={{ pageSize: 100 }}
+      tableHeight={360}
       footer={(table) => <DataGridPaginationBar table={table} />}
       headerRight={(table) => <GlobalSearch table={table} />}
     />
@@ -449,9 +523,17 @@ export function ShowcaseTab() {
         </p>
       </div>
       <ShowcasePanel
+        eyebrow="Views"
+        title="One dataset, eight views"
+        description="The same rows and column definitions in each view. Search, filters and sorting stay in place when you switch; dragging rows changes the order everywhere."
+        code={codeSamples.views}
+      >
+        <DatasetViewsDemo />
+      </ShowcasePanel>
+      <ShowcasePanel
         eyebrow="Operations"
         title="Admin users"
-        description="Dense table workflow with row selection, filtering, search, and footer pagination."
+        description="A pinned column, resizing, a custom cell and virtual rows, with selection, filters, search and pagination."
         code={codeSamples.admin}
       >
         <AdminUsersDemo />

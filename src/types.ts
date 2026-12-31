@@ -173,12 +173,16 @@ export interface GridKitStyles {
 export interface DataGridClassNames extends GridKitClassNames {
   headerCell?: string
   row?: string
+  /** Group header row. `row` does not apply to it. */
+  groupRow?: string
   cell?: string
 }
 
 export interface DataGridStyles extends GridKitStyles {
   headerCell?: React.CSSProperties
   row?: React.CSSProperties
+  /** Group header row. `row` does not apply to it. */
+  groupRow?: React.CSSProperties
   cell?: React.CSSProperties
 }
 
@@ -553,7 +557,8 @@ export interface TableViewConfig<T extends object> extends GridKitDisplayProps<T
   /** Header row height in px. Overrides the active UI adapter metric. */
   headerHeight?: number
   /**
-   * Fixed row height in px. Sets both the actual CSS min-height of each row
+   * Fixed row height in px. Sets both the actual CSS min-height of each row,
+   * group rows included,
    * and the virtualizer's estimateSize so they stay in sync. Default: 33.
    * Rows with meta.wrap=true can still grow beyond this height — measureElement
    * will track the actual size for accurate virtual positioning.

@@ -67,7 +67,7 @@ export function DataGridBodyRow<T extends object>({
         'gridkit-row',
         classNames?.row,
       )}
-      style={{ ...styles?.row, minHeight: rowHeight, ...style }}
+      style={{ minHeight: rowHeight, ...styles?.row, ...style }}
     >
       <RowSegments
         layout={layout}
