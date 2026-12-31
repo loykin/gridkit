@@ -6,7 +6,7 @@
 Pinned columns used to be rendered as three separate regions (left / center / right), each with its own
 copy of every row. They are now one row per data row, with pinned columns held in place by
 `position: sticky` inside a single horizontal scroller. Why:
-[decision 0002](https://github.com/loykin/gridkit/blob/master/docs/decisions/0002-single-dom-rows-with-sticky-pinning.md).
+[decision 0002](https://github.com/loykin/gridkit/blob/main/docs/decisions/0002-single-dom-rows-with-sticky-pinning.md).
 
 **No prop or callback changes.** `enableColumnPinning`, `initialPinning`, `meta.pin`,
 `onColumnPinningChange` and the column-pinning state behave as before. Only the rendered DOM changed,

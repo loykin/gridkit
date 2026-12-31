@@ -7,7 +7,7 @@ TanStack Table manages sorting, filtering and pagination state but renders no ma
 the header, filter controls, pagination, virtual scrolling, and loading, empty and error states. A
 screen can switch from a table to cards and keep its columns, filters and data fetching unchanged.
 
-![Views (table, list, card, chat, custom) on GridKitShell and one shared data layer (GridKit core around a TanStack Table instance), fed by a data array, a DataStore or a backend query; a custom view can also use the data layer without the shell](https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/architecture.svg)
+![Views (table, list, card, chat, custom) on GridKitShell and one shared data layer (GridKit core around a TanStack Table instance), fed by a data array, a DataStore or a backend query; a custom view can also use the data layer without the shell](https://raw.githubusercontent.com/loykin/gridkit/main/docs/assets/architecture.svg)
 
 MIT licensed. React 18 and 19. [npm](https://www.npmjs.com/package/@loykin/gridkit) ·
 [playground](https://loykin.github.io/gridkit/)
@@ -85,7 +85,7 @@ status column has its own renderer, and only the visible rows are in the DOM. Co
 checkbox selection and pagination work on the same table. This is the "Admin users" demo in the
 [playground](https://loykin.github.io/gridkit/).
 
-<img src="https://raw.githubusercontent.com/loykin/gridkit/master/docs/assets/admin-users.png" alt="Admin users table with a pinned user column, header filters, status badges, a search box, two selected rows and a pagination bar" width="720">
+<img src="https://raw.githubusercontent.com/loykin/gridkit/main/docs/assets/admin-users.png" alt="Admin users table with a pinned user column, header filters, status badges, a search box, two selected rows and a pagination bar" width="720">
 
 ```tsx
 import { useState } from 'react'
