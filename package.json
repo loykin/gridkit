@@ -32,6 +32,8 @@
     "docs/migration"
   ],
   "scripts": {
+    "checklist": "sh .githooks/prepare-commit-msg --list",
+    "hooks:install": "git config --local core.hooksPath .githooks",
     "build": "tsc --noEmit && eslint src --ext .ts,.tsx && tsup && node scripts/build-css.mjs && echo 'declare const styles: string; export default styles;' > dist/styles.d.ts",
     "build:js": "tsup",
     "build:css": "node scripts/build-css.mjs",

@@ -21,6 +21,19 @@ pnpm test:consumer # pack and install into a fresh consumer app
 The monorepo has the library at the root, `playground/` (Vite dev server, also the E2E target) and
 `examples/`.
 
+## Before every commit
+
+Run `pnpm hooks:install` once per clone to select the tracked Git hooks. Check for
+existing custom hooks first because this replaces the local hooks path.
+
+Stage the intended files, inspect `git diff --cached` and run `pnpm checklist`.
+Review each item and change its box to `[x]` in the local checklist printed by
+the command. Keep the generated text intact. A new HEAD or staged tree resets
+the review. Running commit directly creates the same checklist and blocks until
+it is complete. The hook consumes approval before the message editor opens,
+so a cancelled commit requires another review. The boxes record a human or
+agent assessment and do not run the checks themselves.
+
 ## Toolchain
 
 `tsc` is TypeScript 7 (`typescript-native` alias). The `typescript` dependency aliases

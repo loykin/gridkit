@@ -10,6 +10,7 @@ layout and where new text belongs.
 | Before you… | Read |
 |---|---|
 | Decide where a change belongs, or touch more than one file under `src/` | [docs/architecture.md](docs/architecture.md) |
+| Commit | Follow the checklist in [docs/playbooks/development.md](docs/playbooks/development.md#before-every-commit). Verify each item individually. Never bulk-check boxes or bypass hooks. |
 | Start any change, run the playground or build | [docs/playbooks/development.md](docs/playbooks/development.md) |
 | Change CSS, or any inline position, `z-index` or width | [docs/playbooks/styling.md](docs/playbooks/styling.md) |
 | Add or change an export, prop, `meta` option, icon or label slot | [docs/playbooks/public-api.md](docs/playbooks/public-api.md) |

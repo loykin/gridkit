@@ -1,0 +1,37 @@
+#!/bin/sh
+# This hook also runs for git commit --no-verify. Read the actual commit
+# index, including the temporary index used by -a and path-limited commits.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+file=.working/commit-checklist.md
+mkdir -p .working
+base=$(git rev-parse --verify -q HEAD || printf 'unborn')
+tree=$(git write-tree)
+header="<!-- HEAD $base index $tree -->"
+template=$(cat <<END
+$header
+# Review the staged changes before committing
+
+- [ ] I reviewed the complete staged diff and the applicable development playbooks.
+- [ ] I verified the intended behavior and the reasons for existing design decisions.
+- [ ] I traced ownership and checked for duplicate calculations, state and writes.
+- [ ] I checked the root cause, affected paths and guarantees the existing code protects.
+- [ ] I verified the applicable regression tests and browser checks in the testing playbook.
+- [ ] I checked public compatibility, documentation and migration requirements.
+
+END
+)
+if [ ! -f "$file" ] || [ "$(head -n 1 "$file")" != "$header" ]; then
+  printf '%s\n' "$template" > "$file"
+fi
+expected=$(printf '%s\n' "$template" | sed 's/^- \[ \]/- [x]/')
+actual=$(sed 's/^- \[X\]/- [x]/' "$file")
+if [ "$actual" != "$expected" ]; then
+  echo "Complete every item in $file with [x] for this staged diff." >&2
+  echo "Review with git diff --cached. New staged changes reset the checklist." >&2
+  if [ "${1:-}" = --list ]; then cat "$file"; exit 0; fi
+  exit 1
+fi
+if [ "${1:-}" = --list ]; then echo "Checklist complete for this staged diff."; exit 0; fi
+# Consume approval even for an amend that keeps the same tree.
+: > "$file"
